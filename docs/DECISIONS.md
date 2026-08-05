@@ -115,16 +115,54 @@ databases. Setup must truncate between tests and guard against pointing at the d
 
 ---
 
-## ADR-006 — Domain: undecided
-**Date:** 2026-08-05 · **Status:** Open — decide in Milestone 0
+## ADR-006 — Domain: a task / project tracker
+**Date:** 2026-08-05 · **Status:** Accepted
 
 **Context** — The curriculum needs a domain with genuine roles, ownership rules, list/search
 endpoints, and a plausible need for caching and realtime later.
 
-**Decision** — *Pending.* Recommendation: a job board (users, companies, postings, applications).
-Alternatives considered: a task tracker (good permissions, dull queries), e-commerce (great for
-transactions, large surface area), a social feed (great for caching problems, weak on authorization).
+**Decision** — A **task / project tracker**: `users`, `workspaces`, `workspace_members` (with a
+role per membership), `projects`, `tasks`, `comments`.
 
-**Consequences** — Until this is decided, all code examples in `docs/` are illustrative only and use
-a generic `users` / `projects` / `tasks` shape. Replace this entry with the real decision, and
-update `README.md` and `CLAUDE.md` §9.
+The shape that makes this worth building is `workspace_members`: permission is not a column on the
+user, it is a *row joining a user to a workspace*. "May this user edit this task?" therefore cannot
+be answered by middleware alone — it needs a database read that walks task → project → workspace →
+membership. That is the authorization pattern most real applications actually have, and the reason
+`docs/ARCHITECTURE.md` puts ownership checks in the service layer rather than in a guard.
+
+**Alternatives** — A job board (the original recommendation in `CLAUDE.md` §9): comparable
+authorization, slightly richer search. Rejected only because the owner picked this one; the
+curriculum value is near-identical. E-commerce: excellent for transactions, but a large surface area
+before anything is learned. Social feed: strong caching problems, weak authorization.
+
+**Consequences** — The earlier concern recorded against a task tracker was "dull queries". That is
+a real risk and is mitigated deliberately, not ignored: the task list endpoint carries filtering
+(status, assignee, project), sorting, pagination and a `COUNT(*)`, comment counts per task are the
+designated N+1 exercise (Milestone 5), and the membership join is what makes an index actually
+matter. If the queries still feel trivial by Milestone 5, add cross-workspace reporting — grouped
+aggregates over tasks — rather than switching domains.
+
+Code examples elsewhere in `docs/` that use a generic `users` / `projects` / `tasks` shape now
+happen to match the real domain. They are still illustrative; build from `docs/ROADMAP.md`.
+
+---
+
+## ADR-007 — Postgres is published on host port 5433, not 5432
+**Date:** 2026-08-05 · **Status:** Accepted
+
+**Context** — The development machine already runs a locally installed PostgreSQL 14 bound to
+`127.0.0.1:5432`. Docker publishes to `0.0.0.0:5432`, so both can bind successfully and *no error is
+reported* — but `localhost` resolves to `127.0.0.1` first, so every connection silently reaches the
+local server instead of the container. The symptom is `role "app" does not exist`, which looks like
+a credentials problem rather than a routing one.
+
+**Decision** — `docker-compose.yml` publishes `5433:5432`. `DATABASE_URL` and `TEST_DATABASE_URL`
+use port 5433.
+
+**Alternatives** — Stop the local PostgreSQL: fixes it, but breaks whatever else on the machine
+depends on it, and the conflict returns after a reboot. Bind Docker to `127.0.0.1:5432` explicitly:
+does not help, since the conflict is on that exact address.
+
+**Consequences** — Every connection string and `psql` invocation needs `-p 5433`. In exchange the
+two servers can coexist and there is no ambiguity about which one is being used. Revisit if the
+local PostgreSQL is ever removed.

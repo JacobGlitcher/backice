@@ -15,11 +15,13 @@ intentionally ugly.
 
 ## Status
 
-🚧 **Documentation and AI playbooks only.** No code yet. The next session bootstraps the
-skeleton — see `docs/ROADMAP.md`, Milestone 0.
+✅ **Milestone 0 complete** — the skeleton runs. Postgres in Docker, an Express 5 + TypeScript API
+with validated config, structured logging, a migration runner and health endpoints, and a one-page
+React UI that calls them. Next up: Milestone 1 (schema and SQL) in `docs/ROADMAP.md`.
 
-**Domain: not yet chosen.** Decide it in Milestone 0 and record it in `docs/DECISIONS.md`.
-Leading candidate is a job board (users · companies · postings · applications).
+**Domain: a task / project tracker** — users · workspaces · memberships · projects · tasks ·
+comments. Permission lives on the *membership* row, so "may this user edit this task?" is a join,
+not a flag. Reasoning in [ADR-006](./docs/DECISIONS.md).
 
 ## Stack
 
@@ -32,15 +34,43 @@ the thing being learned.
 
 ## Getting started
 
-Nothing to run yet. Once Milestone 0 is done:
+Prerequisites: Node 24+, Docker, and optionally `psql` for poking at the database by hand.
 
 ```bash
-docker compose up -d          # Postgres on :5432
+cp .env.example .env          # then set JWT_SECRET to 32+ random characters:
+                              #   node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+
+docker compose up -d          # Postgres 16 on host port 5433 (creates `app` and `app_test`)
+
 cd server && npm install && npm run migrate && npm run dev    # API on :4000
 cd web    && npm install && npm run dev                       # UI  on :5173
 ```
 
-Prerequisites: Node 24+, Docker, and optionally `psql` for poking at the database by hand.
+Open the UI: it renders the responses from `GET /health` and `GET /health/db`. The Vite dev server
+proxies both to the API, so everything is same-origin locally.
+
+> **Port 5433, not 5432.** A locally installed PostgreSQL already owns `127.0.0.1:5432` on this
+> machine. Docker would bind `0.0.0.0:5432` without complaining and every connection would silently
+> reach the *other* server — the symptom is `role "app" does not exist`. See
+> [ADR-007](./docs/DECISIONS.md).
+
+Check it works:
+
+```bash
+curl localhost:4000/health        # {"status":"ok","uptime":3}
+curl localhost:4000/health/db     # {"status":"ok","database":"up","latencyMs":17}
+cd server && npm test             # unit + integration suites
+```
+
+Environment lives in one **repo-root `.env`**. `server/src/config/env.ts` is the only file that
+reads it, it validates with Zod, and it exits rather than booting half-configured — try shortening
+`JWT_SECRET` and starting the server to see the failure it is there to prevent.
+
+Reset the database completely:
+
+```bash
+docker compose down -v && docker compose up -d && cd server && npm run migrate
+```
 
 ## Documentation
 

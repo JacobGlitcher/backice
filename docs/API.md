@@ -114,8 +114,8 @@ pagination.)
 
 ## Endpoints
 
-> Nothing is implemented yet. Add each endpoint here as it is built — request schema, response,
-> status codes, auth requirement. Delete this note once the first one lands.
+> Only the health endpoints exist so far. Add each new endpoint here as it is built — request
+> schema, response, status codes, auth requirement — in the same change that adds the code.
 
 ### Template for new entries
 
@@ -141,10 +141,31 @@ Creates a job posting owned by the authenticated user's company.
 
 ### Health
 
-| Method | Path | Auth | Description |
-| --- | --- | --- | --- |
-| `GET` | `/health` | — | `{ "status": "ok" }` — liveness, no dependencies touched |
-| `GET` | `/health/db` | — | runs `SELECT 1`; 503 if the pool can't answer |
+Mounted at the root, **outside `/api/v1`** — health is infrastructure, not part of the versioned
+API contract, and should not move when the API version does.
 
-Keep them separate: a liveness check that queries the database will restart a healthy service
-during a database blip.
+#### `GET /health`
+
+Liveness. Touches no dependencies.
+
+**200**
+```json
+{ "status": "ok", "uptime": 42 }
+```
+
+`uptime` is whole seconds since the process started.
+
+#### `GET /health/db`
+
+Readiness. Runs `select 1` through the pool.
+
+**200**
+```json
+{ "status": "ok", "database": "up", "latencyMs": 17 }
+```
+
+**503** `SERVICE_UNAVAILABLE` when the pool cannot answer. The underlying driver error is logged
+with the request id, never returned — a connection error can leak host names and credentials.
+
+Keep the two separate: a liveness check that queries the database will restart a perfectly healthy
+service during a database blip, turning a small outage into a large one.

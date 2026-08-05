@@ -10,7 +10,7 @@ are just magic.
 
 ---
 
-## Milestone 0 — Skeleton
+## Milestone 0 — Skeleton ✅ complete (2026-08-05)
 
 **Teaches:** how a Node service is actually assembled; ESM + TypeScript on Node 24; the difference
 between a process and a server.
@@ -29,6 +29,11 @@ between a process and a server.
 **Done when:** `docker compose up -d`, `npm run dev`, and the browser shows the health response.
 Deleting a required var from `.env` makes the server refuse to boot with a readable message.
 
+> **Verified.** Both health endpoints answer through the Vite proxy; `npm test` is green (4 tests);
+> `npm run typecheck`, `npm run lint` and `npm run build` are clean; migrations are idempotent on
+> re-run; removing `JWT_SECRET` (or shortening it below 32 chars) exits 1 with a field-level message.
+> Postgres is on host port **5433** — see ADR-007.
+
 ---
 
 ## Milestone 1 — Database and SQL
@@ -36,14 +41,20 @@ Deleting a required var from `.env` makes the server refuse to boot with a reada
 **Teaches:** schema design, migrations, the `pg` pool, parameterized queries, indexes.
 
 **Build**
-- `db/pool.ts` — one pool, correct shutdown.
-- `db/migrate.ts` — reads `db/migrations/*.sql` in order, tracks applied ones in a
-  `schema_migrations` table, runs each inside a transaction. ~60 lines. Write it yourself; the
-  concept is the point.
-- Migration `0001`: `users` table — `id uuid pk default gen_random_uuid()`, `email citext unique`,
+- ~~`db/pool.ts` — one pool, correct shutdown.~~ *(done in Milestone 0)*
+- ~~`db/migrate.ts` — the runner.~~ *(done in Milestone 0 — read it before writing migration `0002`;
+  it is ~80 lines and the transaction-per-file logic is the part worth understanding)*
+- Migration `0002`: `users` table — `id uuid pk default gen_random_uuid()`, `email citext unique`,
   `password_hash`, `role`, `created_at timestamptz`.
-- Migrations for the domain's core tables, with real foreign keys and `on delete` rules.
-- `db/seed.ts`.
+- Migrations `0003`+ for the tracker tables, with real foreign keys and explicit `on delete` rules:
+  `workspaces`, `workspace_members` (composite pk `(workspace_id, user_id)`, a `role` check
+  constraint), `projects`, `tasks`, `comments`.
+  Decide each `on delete` deliberately — deleting a workspace should cascade to its projects and
+  tasks; deleting a user who is assigned to tasks should *not* silently delete their work
+  (`set null` on `assignee_id`, `restrict` where a row must not vanish).
+- Index the foreign keys you actually filter or join on. Postgres does **not** create them for you.
+- `db/seed.ts` — a workspace with two members at different roles, a project, and a handful of tasks,
+  written idempotently (`on conflict do nothing`).
 
 **Done when:** migrations run from an empty database, are idempotent on re-run, and you can explain
 every foreign key and index you created. Read `docs/DATABASE.md` first.

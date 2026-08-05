@@ -21,14 +21,21 @@ Two consequences that override normal defaults:
 
 ## 2. Current state of the repo
 
-> **Nothing is implemented yet.** As of this writing the repo contains `docs/`, `.claude/skills/`,
-> this file, `README.md`, and `.gitignore`, in a git repo initialized on `main` with no commits yet.
-> There is no `package.json`, no `server/`, no `web/`, no database.
+> **Milestone 0 is complete.** The skeleton exists and runs.
+>
+> - `docker-compose.yml` — Postgres 16, **published on host port 5433** (see ADR-007), with an init
+>   script creating `app_test` alongside `app`.
+> - `server/` — Express 5 app, `app.ts`/`index.ts` split, Zod-validated env, Pino, the `pg` pool,
+>   the error/not-found/validate middleware, a migration runner, `0001_init.sql` (citext), and
+>   `GET /health` + `GET /health/db`.
+> - `web/` — Vite + React, one page calling both health endpoints through a dev proxy.
+> - Tests: `server/src/modules/health/health.routes.test.ts` (4 passing).
+>
+> **Nothing domain-specific exists yet** — no `users` table, no auth, no domain modules. That is
+> Milestone 1 onward.
 
-Do **not** assume any file exists. Read before you edit. When the first implementation session
-starts, use the `scaffold-project` skill — it creates the layout that every doc here assumes.
-
-Keep this section honest: when scaffolding lands, update it to describe reality.
+Do **not** assume a file exists beyond that list. Read before you edit. Keep this section honest:
+update it as each milestone lands.
 
 ## 3. Stack — and the rule about it
 
@@ -126,26 +133,29 @@ When you implement something, you also owe an explanation. Concretely:
 
 ## 6. Commands
 
-These do not exist yet — `scaffold-project` creates them. Keep this table accurate afterwards.
-
 ```bash
-# infrastructure
-docker compose up -d              # Postgres (and later Redis)
-docker compose down -v            # reset, destroys data
+# infrastructure (from the repo root)
+docker compose up -d              # Postgres 16 on host port 5433
+docker compose down -v            # reset, destroys data (and re-runs docker/init)
+docker compose exec postgres psql -U app -d app       # psql inside the container
 
 # backend (from server/)
 npm run dev                       # tsx watch, port 4000
-npm run typecheck                 # tsc --noEmit
+npm run typecheck                 # tsc --noEmit (covers src/ and test/)
 npm run lint
+npm run build                     # tsc -p tsconfig.build.json → dist/
 npm run migrate                   # apply pending migrations
 npm run migrate:status
 npm run seed
-npm test                          # vitest
+npm test                          # vitest: unit + integration projects
 npm run test:watch
 
 # frontend (from web/)
-npm run dev                       # vite, port 5173
+npm run dev                       # vite, port 5173 (falls back to 5174 if taken)
 ```
+
+Environment lives in a single **repo-root `.env`** (copy `.env.example`). `server/src/config/env.ts`
+is the only file that reads it, and real environment variables always beat the file.
 
 ## 7. Layout the docs assume
 
@@ -186,10 +196,21 @@ backend-practice/
 
 ## 9. Domain
 
-**Undecided.** The first implementation session must pick a domain and record it in
-`docs/DECISIONS.md` and `README.md`. Recommended: a **job board** (users, companies, postings,
-applications) — it naturally requires roles, ownership rules, search with pagination, and later
-caching and realtime notifications, without inventing artificial complexity.
+**A task / project tracker.** Decided in Milestone 0 — see ADR-006 for the reasoning and the
+explicit mitigation of the "dull queries" risk.
 
-Code examples throughout `docs/` use a generic `users` / `projects` / `tasks` shape. They are
-**illustrative only** — they are not the chosen domain and should not be built as-is.
+```
+users
+workspaces
+workspace_members   (user_id, workspace_id, role)  ← permission lives here, not on the user
+projects            (workspace_id)
+tasks               (project_id, assignee_id, status, priority)
+comments            (task_id, author_id)
+```
+
+The load-bearing idea: authorization is a *join*, not a column. Answering "may this user edit this
+task?" requires walking task → project → workspace → membership, which is why ownership checks live
+in services (they need a database read) while role checks can live in `authorize` middleware.
+
+Code examples throughout `docs/` use a generic `users` / `projects` / `tasks` shape, which now
+matches the real domain — but they remain illustrative. Build from `docs/ROADMAP.md`.

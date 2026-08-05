@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from './lib/api';
 import { Projects } from './Projects';
+import { Auth } from './Auth';
 
 interface Health {
   status: string;
@@ -51,9 +52,17 @@ function Row<T>({ label, result }: { label: string; result: Result<T> }) {
   );
 }
 
+interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+}
+
 export default function App() {
   const health = useEndpoint<Health>('/health');
   const dbHealth = useEndpoint<DbHealth>('/health/db');
+  const [user, setUser] = useState<User | null>(null);
 
   return (
     <main>
@@ -63,7 +72,15 @@ export default function App() {
       </p>
       <Row label="GET /health" result={health} />
       <Row label="GET /health/db" result={dbHealth} />
-      <Projects />
+      <Auth user={user} onUser={setUser} />
+      {user ? (
+        <Projects />
+      ) : (
+        <section>
+          <h2>Projects</h2>
+          <p>sign in to load projects</p>
+        </section>
+      )}
     </main>
   );
 }

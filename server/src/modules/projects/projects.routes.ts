@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
+import { authenticate } from '../../middleware/authenticate.js';
 import { validate } from '../../middleware/validate.js';
+import { requireUser } from '../../shared/types.js';
 import * as projectsService from './projects.service.js';
 import {
   createProjectSchema,
@@ -24,6 +26,12 @@ import {
  * Handlers stay thin on purpose: validate, call the service, choose a status code. There is no
  * try/catch anywhere below — Express 5 forwards a rejected promise to the error middleware by
  * itself, and a catch that only re-throws is noise.
+ *
+ * `authenticate` runs on every route via `router.use`, so a new route cannot be added without it —
+ * listing it per-route would eventually mean forgetting it on one. Middleware order within a route
+ * is `authenticate` → `validate` → handler: identify the caller before spending work on their input.
+ * Whether they may touch *this particular* project is a database question, so it is the service's
+ * job, not a middleware's.
  */
 
 /** Mounted at `/api/v1/workspaces/:workspaceId/projects`. */
@@ -36,6 +44,9 @@ export const workspaceProjectsRouter = Router({
 /** Mounted at `/api/v1/projects`. */
 export const projectsRouter = Router();
 
+workspaceProjectsRouter.use(authenticate);
+projectsRouter.use(authenticate);
+
 // The generics go on the route method, not on the handler's parameter annotation. Express resolves
 // `RequestHandler<P, ResBody, ReqBody, ReqQuery>` from the call site, so annotating only the handler
 // leaves the router still expecting the default `ParsedQs` and the overload fails to match. Stating
@@ -45,7 +56,11 @@ workspaceProjectsRouter.get<{ workspaceId: string }, unknown, unknown, ListProje
   '/',
   validate({ params: workspaceScopeParams, query: listProjectsQuery }),
   async (req, res) => {
-    const page = await projectsService.listProjects(req.params.workspaceId, req.query);
+    const page = await projectsService.listProjects(
+      req.params.workspaceId,
+      requireUser(req),
+      req.query,
+    );
     res.json(page);
   },
 );
@@ -54,7 +69,11 @@ workspaceProjectsRouter.post(
   '/',
   validate({ params: workspaceScopeParams, body: createProjectSchema }),
   async (req: Request<{ workspaceId: string }, unknown, CreateProjectInput>, res: Response) => {
-    const project = await projectsService.createProject(req.params.workspaceId, req.body);
+    const project = await projectsService.createProject(
+      req.params.workspaceId,
+      requireUser(req),
+      req.body,
+    );
 
     // 201 plus `Location`: the client is told where the thing it just made now lives, without
     // having to know how to build the URL itself.
@@ -66,7 +85,7 @@ projectsRouter.get(
   '/:id',
   validate({ params: projectIdParams }),
   async (req: Request<{ id: string }>, res: Response) => {
-    res.json(await projectsService.getProject(req.params.id));
+    res.json(await projectsService.getProject(req.params.id, requireUser(req)));
   },
 );
 
@@ -74,7 +93,7 @@ projectsRouter.patch(
   '/:id',
   validate({ params: projectIdParams, body: updateProjectSchema }),
   async (req: Request<{ id: string }, unknown, UpdateProjectInput>, res: Response) => {
-    res.json(await projectsService.updateProject(req.params.id, req.body));
+    res.json(await projectsService.updateProject(req.params.id, requireUser(req), req.body));
   },
 );
 
@@ -82,7 +101,7 @@ projectsRouter.delete(
   '/:id',
   validate({ params: projectIdParams }),
   async (req: Request<{ id: string }>, res: Response) => {
-    await projectsService.deleteProject(req.params.id);
+    await projectsService.deleteProject(req.params.id, requireUser(req));
     // 204 and no body. Returning the deleted resource invites a client to keep using it.
     res.status(204).end();
   },

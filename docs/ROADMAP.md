@@ -104,7 +104,7 @@ says which field, and `docs/API.md` matches the code.
 
 ---
 
-## Milestone 3 — Auth
+## Milestone 3 — Auth ✅ complete (2026-08-05)
 
 **Teaches:** password storage, JWT structure and its limits, the access/refresh split, guards.
 
@@ -120,6 +120,16 @@ says which field, and `docs/API.md` matches the code.
 **Done when:** you can explain, without notes, why a JWT can't be "logged out" on its own, why the
 refresh token is hashed in the database, and why the access token doesn't go in `localStorage`.
 Read `docs/SECURITY.md`.
+
+> **Verified.** 95 tests green. Migration `0007` adds `refresh_tokens` (SHA-256 hash, `expires_at`,
+> `revoked_at`). Rotation and reuse detection confirmed by hand: replaying a rotated token revokes
+> every session for that user. Login answers byte-identically for a wrong password and an unknown
+> email, and burns the same CPU either way against a decoy hash. `authenticate` pins `HS256`;
+> `TOKEN_EXPIRED` is its own code so the client refreshes instead of logging out. Projects are now
+> membership-gated on all five routes — 404 for a non-member, 403 for a viewer (ADR-009).
+>
+> `authorize(...roles)` is implemented and unit-tested but not mounted: there is no platform-admin
+> endpoint yet, and workspace permission goes through `requireMembership` because it needs a read.
 
 ---
 

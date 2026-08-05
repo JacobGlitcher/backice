@@ -21,31 +21,33 @@ Two consequences that override normal defaults:
 
 ## 2. Current state of the repo
 
-> **Milestones 0, 1 and 2 are complete.** The skeleton runs, the schema exists, and one resource is
-> built end to end.
+> **Milestones 0–3 are complete.** Skeleton, schema, one resource end to end, and auth.
 >
 > - `docker-compose.yml` — Postgres 16, **published on host port 5433** (see ADR-007), with an init
 >   script creating `app_test` alongside `app`.
 > - `server/` — Express 5 app, `app.ts`/`index.ts` split, Zod-validated env, Pino, the `pg` pool,
 >   the error/not-found/validate middleware, a migration runner, and `GET /health` + `GET /health/db`.
-> - Schema — migrations `0001`–`0006`: citext, then `users`, `workspaces` + `workspace_members`,
->   `projects`, `tasks`, `comments`. Delete rules and the composite membership key: ADR-008.
->   `updated_at` is maintained by the shared `set_updated_at()` trigger defined in `0002`.
-> - `db/transaction.ts` — `withTransaction()` and the `Queryable` type repositories will accept.
-> - `db/seed.ts` — 3 users, 1 workspace, 3 memberships, 2 projects, 8 tasks, 3 comments. Idempotent.
+> - Schema — migrations `0001`–`0007`: citext; `users`; `workspaces` + `workspace_members`;
+>   `projects`; `tasks`; `comments`; `refresh_tokens`. Delete rules and the composite membership key:
+>   ADR-008. `updated_at` is maintained by the shared `set_updated_at()` trigger defined in `0002`.
 > - `modules/projects/` — **the reference module.** Five endpoints through routes → services →
->   repositories, with pagination, filtering, sorting and a 409 translated from the unique index.
->   Copy its shape when adding a resource.
-> - `modules/workspaces/` — repository + service only (`getWorkspaceOrThrow`). Full CRUD waits for
->   auth, because creating a workspace needs an owner.
-> - `shared/http.ts` (pagination envelope), `db/pg-errors.ts` (SQLSTATE helpers). `validate` is
->   generic — pass the types on the route method, not the handler annotation.
-> - `web/` — Vite + React, one page calling both health endpoints through a dev proxy.
-> - Tests: 52 passing — health (4), `db/schema.db.test.ts` (11), `projects.routes.test.ts` (27),
->   `projects.service.test.ts` (10).
+>   repositories, with pagination, filtering, sorting, a 409 translated from the unique index, and
+>   membership checks on every route. Copy its shape when adding a resource.
+> - `modules/auth/` — register, login, refresh (rotating, with reuse detection), logout, `/me`.
+>   Argon2id; access JWT in the body, opaque refresh token as an httpOnly cookie hashed in the DB.
+> - `modules/users/`, `modules/workspaces/` — repository + service. Neither has routes yet: workspace
+>   CRUD is the obvious next module now that an owner exists.
+> - `middleware/authenticate.ts` (pins HS256, emits `TOKEN_EXPIRED`), `middleware/authorize.ts`
+>   (platform roles; implemented and unit-tested but **not mounted** — no admin route exists yet).
+> - `shared/http.ts` (pagination envelope), `shared/types.ts` (`req.user` + `requireUser`),
+>   `shared/duration.ts`, `db/pg-errors.ts` (SQLSTATE helpers), `db/transaction.ts`.
+> - `test/factories.ts` — `registerUser()`, `authHeaderFor()`, `createWorkspace()`, `addMember()`.
+> - `web/` — health, sign-in, and a projects panel. Access token in memory, never localStorage.
+> - Tests: 95 passing across 7 files.
 >
-> **There is still no auth.** Every endpoint is public, `req.user` does not exist, and Argon2/JWT are
-> installed but unused outside the seed. That is Milestone 3.
+> **Authorization is a service-layer database read**, never middleware: 404 for a non-member (a 403
+> would confirm the id exists), 403 for a member whose role is too low. See ADR-009. Every service
+> function takes an `actor` and re-checks — there is no "already checked upstream".
 
 Do **not** assume a file exists beyond that list. Read before you edit. Keep this section honest:
 update it as each milestone lands.

@@ -15,11 +15,12 @@ intentionally ugly.
 
 ## Status
 
-✅ **Milestones 0–1 complete** — the skeleton runs and the schema exists. Postgres in Docker, an
-Express 5 + TypeScript API with validated config, structured logging, a migration runner and health
-endpoints, a one-page React UI, and six migrations building the full tracker schema with deliberate
-foreign key delete rules ([ADR-008](./docs/DECISIONS.md)) and a seed. Next up: Milestone 2 (the HTTP
-layer — repositories, services, CRUD) in `docs/ROADMAP.md`.
+✅ **Milestones 0–3 complete.** Postgres in Docker; an Express 5 + TypeScript API with validated
+config, structured logging, a migration runner and health endpoints; seven migrations building the
+full tracker schema with deliberate foreign key delete rules ([ADR-008](./docs/DECISIONS.md)); a
+`projects` module through all three layers with pagination, filtering and sorting; and argon2id auth
+with an access/refresh token split, rotation, reuse detection and membership-based authorization
+([ADR-009](./docs/DECISIONS.md)). Next: Milestone 4 (testing) in `docs/ROADMAP.md`.
 
 **Domain: a task / project tracker** — users · workspaces · memberships · projects · tasks ·
 comments. Permission lives on the *membership* row, so "may this user edit this task?" is a join,
@@ -53,8 +54,12 @@ tasks — enough to write a real join against. Fixture accounts are `ada@example
 `grace@example.com` and `linus@example.com`, all with the password `dev-password-123` (they exist
 only locally; the seed refuses to run against production).
 
-Open the UI: it renders the responses from `GET /health` and `GET /health/db`. The Vite dev server
-proxies both to the API, so everything is same-origin locally.
+Open the UI: health, a sign-in form, and a projects panel. Log in as `ada@example.com` /
+`dev-password-123`. The Vite dev server proxies the API, so everything is same-origin locally —
+which is what lets the `SameSite=Strict` refresh cookie work in development.
+
+Worth doing once in the browser console while signed in: `document.cookie`. The refresh token is not
+there, because it is `httpOnly` — that is the whole reason it isn't in `localStorage`.
 
 > **Port 5433, not 5432.** A locally installed PostgreSQL already owns `127.0.0.1:5432` on this
 > machine. Docker would bind `0.0.0.0:5432` without complaining and every connection would silently

@@ -49,13 +49,18 @@ app.use(cookieParser());
 //    that errors thrown in handlers are still logged with their request context.
 app.use(pinoHttp({ logger }));
 
-// 6. Rate limiting: reject cheaply, before a request reaches the database.
+// 6. Rate limiting: reject cheaply, before a request reaches the database. This is the broad
+//    per-IP ceiling; the auth routes add a much stricter one keyed on IP *and* email.
 app.use(
   rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 300,
     standardHeaders: 'draft-7', // RateLimit-* headers, and Retry-After on a 429
     legacyHeaders: false,
+    // The whole test suite is one client hammering one address, so this global ceiling would start
+    // failing tests as the suite grows — a limit that makes green turn red for the wrong reason.
+    // The strict auth limiter stays on in tests, because *that* one is worth asserting.
+    skip: () => env.NODE_ENV === 'test',
     message: { error: { code: 'RATE_LIMITED', message: 'Too many requests' } },
   }),
 );

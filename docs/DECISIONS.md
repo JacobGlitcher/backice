@@ -201,3 +201,34 @@ migration at that point, not preemptively.
 
 The delete rules are asserted in `server/src/db/schema.db.test.ts`; a migration that changes one of
 them should fail that suite loudly.
+---
+
+## ADR-009 — 404 for a non-member, 403 for the wrong role
+**Date:** 2026-08-05 · **Status:** Accepted
+
+**Context** — Every workspace-scoped route has two ways to say no, and picking the wrong one leaks.
+A 403 is an admission that the resource exists: an attacker who can tell "403" from "404" can
+enumerate valid ids without ever being allowed to read one.
+
+**Decision** — The answer depends on what the caller already knows:
+
+- **Not a member of the workspace → 404**, identical to an id that does not exist. This covers both
+  "no such workspace" and "not yours", and `projects.service` deliberately reports `Project not
+  found` — not `Workspace not found` — so the shape of the error reveals nothing either.
+- **A member whose role is too low → 403.** They can already see the workspace, so there is nothing
+  left to hide, and 404 would be actively unhelpful.
+- **No or invalid token → 401**, before either check runs.
+
+Membership is checked in the **service**, not in middleware, on *every* route — including reads.
+`authorize()` handles only the platform role, which is carried in the token.
+
+**Alternatives** — 403 everywhere: simpler and more "honest", and it hands out an existence oracle
+for free. 404 everywhere: no leak, but a member who genuinely lacks permission is told their own
+workspace does not exist, which is a support ticket every time. Checking membership once in
+middleware: it cannot work — the check needs the project row to know *which* workspace to check.
+
+**Consequences** — Every service function takes an `actor` and re-checks access; there is no
+"already checked upstream". That repetition is the point, because the failure mode it prevents —
+an ownership check present on the read route and missing on delete — is an IDOR, the most common
+real-world API vulnerability. `projects.routes.test.ts` asserts all five routes for a non-member, a
+viewer and an anonymous caller; a new route without a check should fail those.

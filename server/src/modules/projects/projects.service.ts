@@ -1,7 +1,9 @@
 import { isForeignKeyViolation, isUniqueViolation } from '../../db/pg-errors.js';
-import { ConflictError, NotFoundError } from '../../shared/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors.js';
 import { paginated, type Paginated } from '../../shared/http.js';
+import type { AuthUser } from '../../shared/types.js';
 import * as workspacesService from '../workspaces/workspaces.service.js';
+import { READ_ROLES, WRITE_ROLES } from '../workspaces/workspaces.service.js';
 import * as projectsRepository from './projects.repository.js';
 import type {
   CreateProjectInput,
@@ -12,20 +14,54 @@ import type { Project } from './projects.types.js';
 
 /**
  * Business rules only. No `req`, no `res`, no status codes — every failure is a typed error that
- * the error middleware formats. That is what makes these functions callable from a script, a job,
- * or (later) a WebSocket handler without inventing a fake request.
+ * the error middleware formats.
+ *
+ * Every exported function takes the `actor` and checks their access. That repetition is the point:
+ * an ownership check that exists on the read route and is forgotten on delete is an IDOR, which is
+ * the most common real-world API vulnerability. There is no "already checked upstream" here.
  */
 
 /** The unique index behind `unique (workspace_id, key)` in migration 0004. */
 const PROJECT_KEY_CONSTRAINT = 'projects_workspace_id_key_key';
 
+/**
+ * Loads a project and proves the actor may touch it, walking project → workspace → membership.
+ *
+ * A non-member gets `Project not found`, not `Workspace not found` and not a 403: from outside, an
+ * id they may not see must be indistinguishable from an id that does not exist. Guessing a uuid
+ * must never be rewarded with information.
+ */
+async function loadProjectFor(
+  id: string,
+  actor: AuthUser,
+  allowed: readonly (typeof READ_ROLES)[number][],
+): Promise<Project> {
+  const project = await projectsRepository.findById(id);
+
+  if (!project) {
+    throw new NotFoundError('Project');
+  }
+
+  const membership = await workspacesService.findMembership(project.workspaceId, actor.id);
+
+  if (!membership) {
+    throw new NotFoundError('Project');
+  }
+
+  if (!allowed.includes(membership.role)) {
+    throw new ForbiddenError(`Your role in this workspace (${membership.role}) cannot do that`);
+  }
+
+  return project;
+}
+
 export async function listProjects(
   workspaceId: string,
+  actor: AuthUser,
   query: ListProjectsQuery,
 ): Promise<Paginated<Project>> {
-  // 404 for an unknown workspace rather than an empty page — "no projects" and "no such workspace"
-  // are different answers, and a client that cannot tell them apart will show the wrong empty state.
-  await workspacesService.getWorkspaceOrThrow(workspaceId);
+  // 404 covers both "no such workspace" and "not your workspace"; a member with any role may read.
+  await workspacesService.requireMembership(workspaceId, actor.id, READ_ROLES);
 
   const filters = { workspaceId, q: query.q, archived: query.archived };
 
@@ -47,9 +83,10 @@ export async function listProjects(
 
 export async function createProject(
   workspaceId: string,
+  actor: AuthUser,
   input: CreateProjectInput,
 ): Promise<Project> {
-  await workspacesService.getWorkspaceOrThrow(workspaceId);
+  await workspacesService.requireMembership(workspaceId, actor.id, WRITE_ROLES);
 
   try {
     return await projectsRepository.insert({ ...input, workspaceId });
@@ -74,19 +111,19 @@ export async function createProject(
   }
 }
 
-export async function getProject(id: string): Promise<Project> {
-  const project = await projectsRepository.findById(id);
-
-  if (!project) {
-    throw new NotFoundError('Project');
-  }
-
-  return project;
+export async function getProject(id: string, actor: AuthUser): Promise<Project> {
+  return loadProjectFor(id, actor, READ_ROLES);
 }
 
-export async function updateProject(id: string, input: UpdateProjectInput): Promise<Project> {
-  // One statement, not read-then-write: the `where id = $n` either matches or it doesn't, and a
-  // null return means the row is gone. A separate existence check would add a round trip and a race.
+export async function updateProject(
+  id: string,
+  actor: AuthUser,
+  input: UpdateProjectInput,
+): Promise<Project> {
+  // Load-and-authorize first, then write. The update itself could still race with a delete, which
+  // is why the null return below is handled rather than assumed impossible.
+  await loadProjectFor(id, actor, WRITE_ROLES);
+
   const project = await projectsRepository.update(id, input);
 
   if (!project) {
@@ -96,7 +133,11 @@ export async function updateProject(id: string, input: UpdateProjectInput): Prom
   return project;
 }
 
-export async function deleteProject(id: string): Promise<void> {
+export async function deleteProject(id: string, actor: AuthUser): Promise<void> {
+  // Deleting a project cascades to its tasks and their comments (ADR-008), so this check is the
+  // only thing standing between a `viewer` and a lot of other people's work.
+  await loadProjectFor(id, actor, WRITE_ROLES);
+
   const deleted = await projectsRepository.deleteById(id);
 
   if (!deleted) {

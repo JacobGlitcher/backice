@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { DURATION_PATTERN } from '../shared/duration.js';
 
 // LEARNING: this is the only file in the codebase that touches `process.env`.
 // The repo-root `.env` is loaded here. `process.loadEnvFile` does NOT overwrite variables that
@@ -19,18 +20,29 @@ const envSchema = z.object({
 
   // A short secret is a guessable secret. Refuse to boot rather than pretend to be secure.
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
-  ACCESS_TOKEN_TTL: z.string().default('15m'),
-  REFRESH_TOKEN_TTL: z.string().default('30d'),
+  // Validated as a shape, not just a string: these feed both `jwt.expiresIn` and a cookie `maxAge`,
+  // and a typo like "15min" would otherwise become a silent NaN somewhere far from here.
+  ACCESS_TOKEN_TTL: z
+    .string()
+    .regex(DURATION_PATTERN, 'Expected a duration like 15m, 2h or 30d')
+    .default('15m'),
+  REFRESH_TOKEN_TTL: z
+    .string()
+    .regex(DURATION_PATTERN, 'Expected a duration like 15m, 2h or 30d')
+    .default('30d'),
 
   // Comma-separated in the environment, an array everywhere else.
   CORS_ORIGINS: z
     .string()
     .default('http://localhost:5173')
-    .transform((value) => value.split(',').map((origin) => origin.trim()).filter(Boolean)),
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    ),
 
-  LOG_LEVEL: z
-    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
-    .default('info'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
 const parsed = envSchema.safeParse(process.env);

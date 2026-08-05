@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { authRouter } from './modules/auth/auth.routes.js';
 import { projectsRouter, workspaceProjectsRouter } from './modules/projects/projects.routes.js';
 
 /**
@@ -6,6 +7,9 @@ import { projectsRouter, workspaceProjectsRouter } from './modules/projects/proj
  * Versioning at the root means a future v2 is an additional mount, not a rewrite.
  */
 export const apiRouter = Router();
+
+// Public by design — these are how you *get* a token. `/auth/me` is the exception and guards itself.
+apiRouter.use('/auth', authRouter);
 
 apiRouter.use('/projects', projectsRouter);
 

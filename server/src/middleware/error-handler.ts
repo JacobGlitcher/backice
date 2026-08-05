@@ -22,12 +22,7 @@ interface ErrorBody {
  *
  * Express 5 forwards rejected promises from async handlers here automatically — no `asyncHandler`.
  */
-export function errorHandler(
-  err: unknown,
-  req: Request,
-  res: Response,
-  _next: NextFunction,
-): void {
+export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   // Pino-http attaches a child logger carrying the request id; fall back if it is not mounted.
   const log = req.log ?? logger;
 

@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConflictError, NotFoundError } from '../../shared/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors.js';
+import type { AuthUser } from '../../shared/types.js';
 import * as workspacesService from '../workspaces/workspaces.service.js';
 import * as projectsRepository from './projects.repository.js';
 import * as projectsService from './projects.service.js';
 import type { Project } from './projects.types.js';
 
 /**
- * Unit tests: the repository is mocked, so these run in milliseconds and never touch Postgres.
+ * Unit tests: the repository and the workspaces service are mocked, so these run in milliseconds
+ * and never touch Postgres.
  *
  * This is the payoff of the layering. The service takes plain arguments and returns plain values —
  * no `req`, no `res` — so testing "what happens when the insert hits a unique violation" needs no
@@ -24,12 +26,17 @@ vi.mock('./projects.repository.js', () => ({
   deleteById: vi.fn(),
 }));
 
-vi.mock('../workspaces/workspaces.service.js', () => ({
-  getWorkspaceOrThrow: vi.fn(),
-}));
+vi.mock('../workspaces/workspaces.service.js', async (importOriginal) => {
+  // The real module is loaded for its exported role constants, and only the two functions that
+  // reach the database are replaced. Redefining WRITE_ROLES here would let the test keep passing
+  // after someone changed the real one.
+  const actual = await importOriginal<typeof workspacesService>();
+  return { ...actual, findMembership: vi.fn(), requireMembership: vi.fn() };
+});
 
 const WORKSPACE_ID = '11111111-1111-4111-8111-000000000001';
 const PROJECT_ID = '22222222-2222-4222-8222-000000000001';
+const actor: AuthUser = { id: '33333333-3333-4333-8333-000000000001', role: 'user' };
 
 const project: Project = {
   id: PROJECT_ID,
@@ -50,16 +57,14 @@ function uniqueViolation(constraint: string): Error & { code: string; constraint
   });
 }
 
+function memberWithRole(role: 'owner' | 'admin' | 'member' | 'viewer') {
+  return { workspaceId: WORKSPACE_ID, userId: actor.id, role };
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(workspacesService.getWorkspaceOrThrow).mockResolvedValue({
-    id: WORKSPACE_ID,
-    slug: 'acme',
-    name: 'Acme',
-    ownerId: 'owner',
-    createdAt: project.createdAt,
-    updatedAt: project.updatedAt,
-  });
+  vi.mocked(workspacesService.requireMembership).mockResolvedValue(memberWithRole('member'));
+  vi.mocked(workspacesService.findMembership).mockResolvedValue(memberWithRole('member'));
 });
 
 describe('listProjects', () => {
@@ -67,7 +72,7 @@ describe('listProjects', () => {
     vi.mocked(projectsRepository.findAll).mockResolvedValue([project]);
     vi.mocked(projectsRepository.count).mockResolvedValue(21);
 
-    const result = await projectsService.listProjects(WORKSPACE_ID, {
+    const result = await projectsService.listProjects(WORKSPACE_ID, actor, {
       page: 1,
       limit: 20,
       sort: 'createdAt:desc',
@@ -80,7 +85,7 @@ describe('listProjects', () => {
     vi.mocked(projectsRepository.findAll).mockResolvedValue([]);
     vi.mocked(projectsRepository.count).mockResolvedValue(0);
 
-    await projectsService.listProjects(WORKSPACE_ID, {
+    await projectsService.listProjects(WORKSPACE_ID, actor, {
       page: 1,
       limit: 20,
       sort: 'createdAt:desc',
@@ -97,7 +102,7 @@ describe('listProjects', () => {
     vi.mocked(projectsRepository.findAll).mockResolvedValue([]);
     vi.mocked(projectsRepository.count).mockResolvedValue(0);
 
-    const result = await projectsService.listProjects(WORKSPACE_ID, {
+    const result = await projectsService.listProjects(WORKSPACE_ID, actor, {
       page: 1,
       limit: 20,
       sort: 'createdAt:desc',
@@ -105,6 +110,21 @@ describe('listProjects', () => {
 
     // 0/20 rounds up to 0, and "page 1 of 0" is nonsense for a client rendering a pager.
     expect(result.pagination.totalPages).toBe(1);
+  });
+
+  it('checks membership before running any query', async () => {
+    vi.mocked(workspacesService.requireMembership).mockRejectedValue(
+      new NotFoundError('Workspace'),
+    );
+
+    await expect(
+      projectsService.listProjects(WORKSPACE_ID, actor, {
+        page: 1,
+        limit: 20,
+        sort: 'createdAt:desc',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(projectsRepository.findAll).not.toHaveBeenCalled();
   });
 });
 
@@ -115,7 +135,7 @@ describe('createProject', () => {
     );
 
     await expect(
-      projectsService.createProject(WORKSPACE_ID, { key: 'API', name: 'Platform API' }),
+      projectsService.createProject(WORKSPACE_ID, actor, { key: 'API', name: 'Platform API' }),
     ).rejects.toMatchObject({ status: 409, code: 'PROJECT_KEY_TAKEN' });
   });
 
@@ -125,19 +145,68 @@ describe('createProject', () => {
     vi.mocked(projectsRepository.insert).mockRejectedValue(uniqueViolation('some_other_key'));
 
     await expect(
-      projectsService.createProject(WORKSPACE_ID, { key: 'API', name: 'Platform API' }),
+      projectsService.createProject(WORKSPACE_ID, actor, { key: 'API', name: 'Platform API' }),
     ).rejects.not.toBeInstanceOf(ConflictError);
   });
 
-  it('refuses before writing when the workspace does not exist', async () => {
-    vi.mocked(workspacesService.getWorkspaceOrThrow).mockRejectedValue(
-      new NotFoundError('Workspace'),
-    );
+  it('requires a write role, not merely membership', async () => {
+    vi.mocked(workspacesService.requireMembership).mockRejectedValue(new ForbiddenError());
 
     await expect(
-      projectsService.createProject(WORKSPACE_ID, { key: 'API', name: 'Platform API' }),
-    ).rejects.toBeInstanceOf(NotFoundError);
+      projectsService.createProject(WORKSPACE_ID, actor, { key: 'API', name: 'Platform API' }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
     expect(projectsRepository.insert).not.toHaveBeenCalled();
+  });
+
+  it('asks for WRITE_ROLES rather than any membership', async () => {
+    vi.mocked(projectsRepository.insert).mockResolvedValue(project);
+
+    await projectsService.createProject(WORKSPACE_ID, actor, { key: 'API', name: 'Platform API' });
+
+    expect(workspacesService.requireMembership).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      actor.id,
+      workspacesService.WRITE_ROLES,
+    );
+  });
+});
+
+describe('access control on a single project', () => {
+  it('hides a project in a workspace the actor is not in, as 404 rather than 403', async () => {
+    vi.mocked(projectsRepository.findById).mockResolvedValue(project);
+    vi.mocked(workspacesService.findMembership).mockResolvedValue(null);
+
+    // 403 would confirm the id exists, which is all an attacker enumerating uuids needs.
+    await expect(projectsService.getProject(PROJECT_ID, actor)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+
+  it('answers 403 for a member whose role is too low, because they already know it exists', async () => {
+    vi.mocked(projectsRepository.findById).mockResolvedValue(project);
+    vi.mocked(workspacesService.findMembership).mockResolvedValue(memberWithRole('viewer'));
+
+    await expect(
+      projectsService.updateProject(PROJECT_ID, actor, { name: 'Renamed' }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(projectsRepository.update).not.toHaveBeenCalled();
+  });
+
+  it('lets a viewer read', async () => {
+    vi.mocked(projectsRepository.findById).mockResolvedValue(project);
+    vi.mocked(workspacesService.findMembership).mockResolvedValue(memberWithRole('viewer'));
+
+    await expect(projectsService.getProject(PROJECT_ID, actor)).resolves.toEqual(project);
+  });
+
+  it('refuses a delete by a viewer before touching the database', async () => {
+    vi.mocked(projectsRepository.findById).mockResolvedValue(project);
+    vi.mocked(workspacesService.findMembership).mockResolvedValue(memberWithRole('viewer'));
+
+    await expect(projectsService.deleteProject(PROJECT_ID, actor)).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    expect(projectsRepository.deleteById).not.toHaveBeenCalled();
   });
 });
 
@@ -145,26 +214,33 @@ describe('getProject / updateProject / deleteProject', () => {
   it('turns a null lookup into a NotFoundError', async () => {
     vi.mocked(projectsRepository.findById).mockResolvedValue(null);
 
-    await expect(projectsService.getProject(PROJECT_ID)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(projectsService.getProject(PROJECT_ID, actor)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
   });
 
   it('turns an update that matched no row into a NotFoundError', async () => {
+    vi.mocked(projectsRepository.findById).mockResolvedValue(project);
     vi.mocked(projectsRepository.update).mockResolvedValue(null);
 
     await expect(
-      projectsService.updateProject(PROJECT_ID, { name: 'Renamed' }),
+      projectsService.updateProject(PROJECT_ID, actor, { name: 'Renamed' }),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('turns a delete that removed nothing into a NotFoundError', async () => {
+    vi.mocked(projectsRepository.findById).mockResolvedValue(project);
     vi.mocked(projectsRepository.deleteById).mockResolvedValue(false);
 
-    await expect(projectsService.deleteProject(PROJECT_ID)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(projectsService.deleteProject(PROJECT_ID, actor)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
   });
 
   it('resolves quietly when a row was actually deleted', async () => {
+    vi.mocked(projectsRepository.findById).mockResolvedValue(project);
     vi.mocked(projectsRepository.deleteById).mockResolvedValue(true);
 
-    await expect(projectsService.deleteProject(PROJECT_ID)).resolves.toBeUndefined();
+    await expect(projectsService.deleteProject(PROJECT_ID, actor)).resolves.toBeUndefined();
   });
 });

@@ -115,11 +115,43 @@ pagination.)
 
 ## Endpoints
 
-> Implemented: health, and projects. Add each new endpoint here as it is built — request schema,
-> response, status codes, auth requirement — in the same change that adds the code.
->
-> **Nothing is authenticated yet.** Every endpoint below is currently public; the 🔒 markers and the
-> 401/403 rows arrive with Milestone 3.
+> Implemented: health, auth, and projects. Add each new endpoint here as it is built — request
+> schema, response, status codes, auth requirement — in the same change that adds the code.
+
+### Auth
+
+Nothing here is a workspace-scoped resource, so these are the only public write endpoints.
+
+`POST /api/v1/auth/register` · `POST /api/v1/auth/login` — **201 / 200**
+
+```json
+{ "email": "ada@example.com", "name": "Ada", "password": "at least 12 characters" }
+```
+
+Both return `{ "user": { … }, "accessToken": "…" }` **and set the refresh cookie**. The refresh
+token is never in the body.
+
+**Errors:** 400 `VALIDATION_ERROR` · 401 `INVALID_CREDENTIALS` (login) · 409 `EMAIL_TAKEN`
+(register) · 429 `RATE_LIMITED` (10 per 15 min, keyed on IP **and** email)
+
+Login answers identically for a wrong password and an unknown email, and takes the same time either
+way. `name` is only accepted by register; login does **not** enforce the 12-character minimum,
+because a 400 there would tell an attacker which guesses were worth making.
+
+`POST /api/v1/auth/refresh` — **200**, same body as login. Reads the cookie, rotates it.
+
+**Errors:** 401 `UNAUTHORIZED` (missing, unknown, expired, or already-used token) — the cookie is
+cleared on every failure. Presenting an already-rotated token revokes **every** session for that
+user: two parties holding one token means one of them stole it.
+
+`POST /api/v1/auth/logout` — **204**, always, even for a token that was never valid. Revokes the
+stored session. The access token stays valid until it expires; that is inherent to stateless auth
+and the reason its TTL is 15 minutes.
+
+`GET /api/v1/auth/me` 🔒 — **200** the caller's `User`, read from the database rather than echoed
+from the token, so a deleted account is caught.
+
+**Errors:** 401 `UNAUTHORIZED` · 401 `TOKEN_EXPIRED` (refresh and retry) · 404 `NOT_FOUND`
 
 ### Template for new entries
 
@@ -143,7 +175,20 @@ Creates a job posting owned by the authenticated user's company.
 **Notes:** `status` always starts as `draft`; publishing is a separate endpoint.
 ````
 
-### Projects
+### Projects 🔒
+
+**Every projects route requires a token, and membership of the owning workspace.** Two failure
+modes, deliberately different:
+
+| Situation | Answer | Why |
+| --- | --- | --- |
+| no / bad token | 401 `UNAUTHORIZED` | who are you? |
+| not a member of the workspace | **404 `NOT_FOUND`** | a 403 would confirm the id is real |
+| a member, but role `viewer` on a write | 403 `FORBIDDEN` | they already know it exists |
+
+Write operations (`POST`, `PATCH`, `DELETE`) need `owner`, `admin` or `member`. Reads accept any
+role including `viewer`. The role comes from the `workspace_members` row, not from the user — which
+is why the check is a service-layer database read and not middleware (ADR-006, ADR-009).
 
 A project belongs to exactly one workspace. The **collection** is nested under its workspace,
 because a project has no meaning without one; the **item** routes are flat, because a project id is

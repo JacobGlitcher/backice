@@ -74,7 +74,10 @@ async function status(): Promise<void> {
   const files = await migrationFiles();
 
   for (const file of files) {
-    logger.info({ migration: file, applied: applied.has(file) }, applied.has(file) ? '✓' : 'pending');
+    logger.info(
+      { migration: file, applied: applied.has(file) },
+      applied.has(file) ? '✓' : 'pending',
+    );
   }
   logger.info({ total: files.length, applied: applied.size }, 'migration status');
 }

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "./lib/api";
+import { useCallback, useEffect, useState } from 'react';
+import { api, ApiError } from './lib/api';
 
 /**
  * The projects panel. Its job is to exercise the parts of the API a browser is actually required
@@ -28,18 +28,16 @@ interface ProjectPage {
   };
 }
 
-const STORAGE_KEY = "backend-practice:workspaceId";
+const STORAGE_KEY = 'backend-practice:workspaceId';
 const LIMIT = 5;
 
 export function Projects() {
-  const [workspaceId, setWorkspaceId] = useState(
-    () => localStorage.getItem(STORAGE_KEY) ?? "",
-  );
+  const [workspaceId, setWorkspaceId] = useState(() => localStorage.getItem(STORAGE_KEY) ?? '');
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<ProjectPage | null>(null);
   const [listError, setListError] = useState<string | null>(null);
 
-  const [form, setForm] = useState({ key: "", name: "" });
+  const [form, setForm] = useState({ key: '', name: '' });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -54,9 +52,7 @@ export function Projects() {
       );
     } catch (err) {
       setResult(null);
-      setListError(
-        err instanceof ApiError ? `${err.code}: ${err.message}` : String(err),
-      );
+      setListError(err instanceof ApiError ? `${err.code}: ${err.message}` : String(err));
     }
   }, [workspaceId, page]);
 
@@ -75,10 +71,10 @@ export function Projects() {
 
     try {
       await api(`/api/v1/workspaces/${workspaceId}/projects`, {
-        method: "POST",
+        method: 'POST',
         body: JSON.stringify(form),
       });
-      setForm({ key: "", name: "" });
+      setForm({ key: '', name: '' });
       setPage(1);
       await load();
     } catch (err) {
@@ -86,9 +82,7 @@ export function Projects() {
       // This is the whole point of `details` being an array of {path, message}: the server says
       // which field is wrong, and the client renders it next to that input rather than dumping one
       // opaque sentence at the top of the form.
-      setFieldErrors(
-        Object.fromEntries((err.details ?? []).map((d) => [d.path, d.message])),
-      );
+      setFieldErrors(Object.fromEntries((err.details ?? []).map((d) => [d.path, d.message])));
       setFormError(err.details?.length ? null : `${err.code}: ${err.message}`);
     }
   }
@@ -128,14 +122,10 @@ export function Projects() {
 
           {pagination && (
             <p>
-              <button
-                onClick={() => setPage((p) => p - 1)}
-                disabled={pagination.page <= 1}
-              >
+              <button onClick={() => setPage((p) => p - 1)} disabled={pagination.page <= 1}>
                 prev
-              </button>{" "}
-              page {pagination.page} of {pagination.totalPages} (
-              {pagination.total} total){" "}
+              </button>{' '}
+              page {pagination.page} of {pagination.totalPages} ({pagination.total} total){' '}
               <button
                 onClick={() => setPage((p) => p + 1)}
                 disabled={pagination.page >= pagination.totalPages}
@@ -164,9 +154,7 @@ export function Projects() {
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             placeholder="Platform API"
           />
-          {fieldErrors.name && (
-            <span className="error"> {fieldErrors.name}</span>
-          )}
+          {fieldErrors.name && <span className="error"> {fieldErrors.name}</span>}
         </label>
         <button type="submit" disabled={!workspaceId}>
           create

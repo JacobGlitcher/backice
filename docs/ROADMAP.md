@@ -133,7 +133,7 @@ Read `docs/SECURITY.md`.
 
 ---
 
-## Milestone 4 — Testing
+## Milestone 4 — Testing ✅ complete (2026-08-05)
 
 **Teaches:** the test pyramid where it's real; integration tests against a live database; fixtures.
 
@@ -145,6 +145,13 @@ Read `docs/SECURITY.md`.
 
 **Done when:** `npm test` passes from a clean database, twice in a row, in any test order. Read
 `docs/TESTING.md`.
+
+> **Verified.** 104 tests green. "In any test order" is now enforced rather than hoped for — both
+> Vitest projects run with `sequence.shuffle`, and the suite was run three times shuffled plus twice
+> more after `docker compose down -v`. Most of this milestone's infrastructure landed early (the
+> project split in Milestone 0, `test/factories.ts` in Milestone 3); what this milestone added was
+> the shuffle, `error-handler.test.ts`, and a fix to the `.strict()` rejection path so a rejected
+> unknown field names the field instead of returning `path: ""`.
 
 ---
 

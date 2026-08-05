@@ -20,6 +20,10 @@ export default defineConfig({
           environment: 'node',
           include: ['src/**/*.test.ts'],
           exclude: INTEGRATION,
+          // Shuffled deliberately. "Passes in any order" is a property worth enforcing rather than
+          // hoping for: a test that only passes because an earlier one left state behind is a test
+          // that will fail on someone else's machine, or the day a file is renamed.
+          sequence: { shuffle: true },
         },
       },
       {
@@ -33,6 +37,10 @@ export default defineConfig({
           // produce flakes that look exactly like real bugs, so run them one at a time.
           fileParallelism: false,
           maxWorkers: 1,
+          // Files run one at a time, but their order — and the order of tests within a file — is
+          // randomised. Every test rebuilds its own fixtures in `beforeEach`, so nothing may depend
+          // on having run after anything else.
+          sequence: { shuffle: true },
         },
       },
     ],

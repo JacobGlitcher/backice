@@ -93,6 +93,7 @@ docker compose down -v && docker compose up -d && cd server && npm run migrate
 | --- | --- |
 | [`CLAUDE.md`](./CLAUDE.md) | How AI assistants must work here — rules, stack policy, teaching contract |
 | [`docs/ROADMAP.md`](./docs/ROADMAP.md) | The curriculum: milestones, what each one teaches, how to know it's done |
+| [`docs/PHASE-1-TOOLS.md`](./docs/PHASE-1-TOOLS.md) | **Start here to study.** Each Phase 1 tool: its job, the file where it earns it, and how to make it fail |
 | [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | Layers, request lifecycle, where code goes |
 | [`docs/CONVENTIONS.md`](./docs/CONVENTIONS.md) | Naming, error handling, module style |
 | [`docs/API.md`](./docs/API.md) | The API contract — response shapes, status codes, endpoint list |

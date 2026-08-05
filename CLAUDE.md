@@ -21,18 +21,23 @@ Two consequences that override normal defaults:
 
 ## 2. Current state of the repo
 
-> **Milestone 0 is complete.** The skeleton exists and runs.
+> **Milestones 0 and 1 are complete.** The skeleton runs and the schema exists.
 >
 > - `docker-compose.yml` — Postgres 16, **published on host port 5433** (see ADR-007), with an init
 >   script creating `app_test` alongside `app`.
 > - `server/` — Express 5 app, `app.ts`/`index.ts` split, Zod-validated env, Pino, the `pg` pool,
->   the error/not-found/validate middleware, a migration runner, `0001_init.sql` (citext), and
->   `GET /health` + `GET /health/db`.
+>   the error/not-found/validate middleware, a migration runner, and `GET /health` + `GET /health/db`.
+> - Schema — migrations `0001`–`0006`: citext, then `users`, `workspaces` + `workspace_members`,
+>   `projects`, `tasks`, `comments`. Delete rules and the composite membership key: ADR-008.
+>   `updated_at` is maintained by the shared `set_updated_at()` trigger defined in `0002`.
+> - `db/transaction.ts` — `withTransaction()` and the `Queryable` type repositories will accept.
+> - `db/seed.ts` — 3 users, 1 workspace, 3 memberships, 2 projects, 8 tasks, 3 comments. Idempotent.
 > - `web/` — Vite + React, one page calling both health endpoints through a dev proxy.
-> - Tests: `server/src/modules/health/health.routes.test.ts` (4 passing).
+> - Tests: 15 passing — `health.routes.test.ts` (4) and `db/schema.db.test.ts` (11, constraints and
+>   `on delete` behaviour).
 >
-> **Nothing domain-specific exists yet** — no `users` table, no auth, no domain modules. That is
-> Milestone 1 onward.
+> **There are still no domain modules** — no repositories, no services, no CRUD routes, no auth.
+> Tables exist; nothing reads them yet. That is Milestone 2 onward.
 
 Do **not** assume a file exists beyond that list. Read before you edit. Keep this section honest:
 update it as each milestone lands.

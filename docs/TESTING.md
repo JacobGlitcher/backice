@@ -24,6 +24,8 @@ service you're isolating from; it's part of the unit under test.
 ```
 server/
 ├── vitest.config.ts               projects: unit, integration
+├── src/db/
+│   └── schema.db.test.ts          integration — constraints and on-delete rules
 ├── src/modules/users/
 │   ├── users.service.test.ts      unit — repository mocked
 │   └── users.routes.test.ts       integration — real DB via Supertest
@@ -32,6 +34,16 @@ server/
     ├── factories.ts               createUser(), createPosting()
     └── auth.ts                    authHeaderFor(user)
 ```
+
+**The filename is the selector.** `vitest.config.ts` routes `*.routes.test.ts` (HTTP through
+Supertest) and `*.db.test.ts` (SQL and schema) to the integration project; everything else is a
+unit test. Nothing is tagged by hand, so a test cannot end up in the wrong suite by accident.
+
+`*.db.test.ts` exists because `on delete cascade`, `check` constraints and unique indexes are
+*decisions*, and an unasserted decision quietly stops being true — a later migration flips
+`restrict` to `cascade` and you discover it when real rows disappear. Those tests assert on
+Postgres SQLSTATE codes (`23505` unique, `23503` foreign key, `23514` check) rather than on message
+text, which is not part of any contract.
 
 ## Integration setup
 

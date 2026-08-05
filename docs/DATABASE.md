@@ -35,6 +35,12 @@ the process alive and Vitest will appear to hang.
 - Timestamps: `created_at timestamptz not null default now()`, `updated_at timestamptz not null
   default now()`. **`timestamptz`, never `timestamp`** — the latter silently discards the offset and
   you find out during a DST change.
+- `updated_at` needs a trigger, not just the default. A DEFAULT is only consulted on INSERT, so
+  without one the column records the creation time forever. Migration `0002` defines a shared
+  `set_updated_at()` function; every table with an `updated_at` gets a matching
+  `before update ... for each row execute function set_updated_at()` trigger in its own migration.
+  The alternative — writing `set updated_at = now()` in every UPDATE — works until someone forgets
+  once.
 - Money: `numeric(12,2)` or integer minor units. Never `float`.
 - Email: `citext` (case-insensitive) with a unique constraint. Enable with
   `create extension if not exists citext;` in migration 0001.

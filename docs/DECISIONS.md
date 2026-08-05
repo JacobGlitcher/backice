@@ -166,3 +166,38 @@ does not help, since the conflict is on that exact address.
 **Consequences** — Every connection string and `psql` invocation needs `-p 5433`. In exchange the
 two servers can coexist and there is no ambiguity about which one is being used. Revisit if the
 local PostgreSQL is ever removed.
+
+---
+
+## ADR-008 — Foreign key delete policy, and no surrogate key on `workspace_members`
+**Date:** 2026-08-05 · **Status:** Accepted
+
+**Context** — Milestone 1 creates six related tables. Two choices in that schema will look
+arbitrary later unless the reasoning is written down: what each `on delete` does, and why the
+membership table has no `id`.
+
+**Decision** — Every foreign key states its behaviour explicitly, chosen from three categories:
+
+| Rule | Used for | Example |
+| --- | --- | --- |
+| `cascade` | the child is *part of* the parent and has no meaning without it | `projects.workspace_id`, `tasks.project_id`, `comments.task_id`, `workspace_members.*` |
+| `set null` | an optional link; the row survives losing it | `tasks.assignee_id` |
+| `restrict` | the reference is a historical fact and the delete must fail | `tasks.created_by`, `comments.author_id`, `workspaces.owner_id` |
+
+`workspace_members` has primary key `(workspace_id, user_id)` and no surrogate `id`.
+
+**Alternatives** — Defaulting to `no action` (what you get by omitting the clause): the delete still
+fails, but with a message that names a constraint rather than a policy, and nobody chose it.
+Cascading from `users` everywhere: convenient, and it silently deletes other people's work when one
+account is removed. A surrogate `id` on `workspace_members`: conventional, and it makes "a user is
+in a workspace once" an application-level check that two concurrent requests can both pass.
+
+**Consequences** — Deleting a `users` row becomes impossible once that user has created a task,
+written a comment, or owned a workspace. That is intended: account removal is a soft delete plus a
+data-retention decision, not a `DELETE`. Expect a `deleted_at` column on `users` when the endpoint
+is built. The composite key also means nothing can reference a membership row by id — if a future
+feature needs that (per-membership settings, an invitation record), it gets a surrogate key in a new
+migration at that point, not preemptively.
+
+The delete rules are asserted in `server/src/db/schema.db.test.ts`; a migration that changes one of
+them should fail that suite loudly.

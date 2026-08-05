@@ -15,9 +15,11 @@ intentionally ugly.
 
 ## Status
 
-✅ **Milestone 0 complete** — the skeleton runs. Postgres in Docker, an Express 5 + TypeScript API
-with validated config, structured logging, a migration runner and health endpoints, and a one-page
-React UI that calls them. Next up: Milestone 1 (schema and SQL) in `docs/ROADMAP.md`.
+✅ **Milestones 0–1 complete** — the skeleton runs and the schema exists. Postgres in Docker, an
+Express 5 + TypeScript API with validated config, structured logging, a migration runner and health
+endpoints, a one-page React UI, and six migrations building the full tracker schema with deliberate
+foreign key delete rules ([ADR-008](./docs/DECISIONS.md)) and a seed. Next up: Milestone 2 (the HTTP
+layer — repositories, services, CRUD) in `docs/ROADMAP.md`.
 
 **Domain: a task / project tracker** — users · workspaces · memberships · projects · tasks ·
 comments. Permission lives on the *membership* row, so "may this user edit this task?" is a join,
@@ -42,9 +44,14 @@ cp .env.example .env          # then set JWT_SECRET to 32+ random characters:
 
 docker compose up -d          # Postgres 16 on host port 5433 (creates `app` and `app_test`)
 
-cd server && npm install && npm run migrate && npm run dev    # API on :4000
-cd web    && npm install && npm run dev                       # UI  on :5173
+cd server && npm install && npm run migrate && npm run seed && npm run dev    # API on :4000
+cd web    && npm install && npm run dev                                      # UI  on :5173
 ```
+
+The seed creates the `acme` workspace with three members at different roles, two projects and eight
+tasks — enough to write a real join against. Fixture accounts are `ada@example.com`,
+`grace@example.com` and `linus@example.com`, all with the password `dev-password-123` (they exist
+only locally; the seed refuses to run against production).
 
 Open the UI: it renders the responses from `GET /health` and `GET /health/db`. The Vite dev server
 proxies both to the API, so everything is same-origin locally.

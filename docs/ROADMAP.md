@@ -36,7 +36,7 @@ Deleting a required var from `.env` makes the server refuse to boot with a reada
 
 ---
 
-## Milestone 1 — Database and SQL
+## Milestone 1 — Database and SQL ✅ complete (2026-08-05)
 
 **Teaches:** schema design, migrations, the `pg` pool, parameterized queries, indexes.
 
@@ -59,8 +59,17 @@ Deleting a required var from `.env` makes the server refuse to boot with a reada
 **Done when:** migrations run from an empty database, are idempotent on re-run, and you can explain
 every foreign key and index you created. Read `docs/DATABASE.md` first.
 
+> **Verified.** `0002`–`0006` apply from an empty database and report "no pending migrations" on
+> re-run; `npm run seed` twice produces identical row counts; `npm test` is green twice in a row
+> (15 tests, including `src/db/schema.db.test.ts` asserting every `on delete` rule and check
+> constraint); typecheck, lint and build are clean. Delete policy and the `workspace_members`
+> composite key are recorded in ADR-008. `updated_at` is maintained by a trigger, not a default.
+
 **Drills:** in `psql` — write a join, a `group by` with `count`, a `left join` that finds rows with
 no children, and an `EXPLAIN ANALYZE` on a query before and after adding an index.
+
+> The index drill has a target waiting for it: `(project_id, status)` on `tasks` was deliberately
+> **not** created. Filter the task list by status, read the plan, add the index, read it again.
 
 ---
 

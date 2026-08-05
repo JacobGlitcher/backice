@@ -62,15 +62,20 @@ async function createProject(workspaceId: string, key = 'API'): Promise<string> 
   return only(rows).id;
 }
 
+/**
+ * `number` is `not null` with no default (migration 0008), so it must be supplied. The application
+ * allocates it under a row lock; these tests only need it to be unique per project.
+ */
 async function createTask(
   projectId: string,
   createdBy: string,
   assigneeId: string | null = null,
+  number = 1,
 ): Promise<string> {
   const { rows } = await pool.query<{ id: string }>(
-    `insert into tasks (project_id, title, created_by, assignee_id)
-     values ($1, 'a task', $2, $3) returning id`,
-    [projectId, createdBy, assigneeId],
+    `insert into tasks (project_id, title, created_by, assignee_id, number)
+     values ($1, 'a task', $2, $3, $4) returning id`,
+    [projectId, createdBy, assigneeId, number],
   );
   return only(rows).id;
 }
@@ -229,7 +234,8 @@ describe('tasks', () => {
 
     const code = await sqlstateOf(() =>
       pool.query(
-        `insert into tasks (project_id, title, created_by, status) values ($1, 't', $2, $3)`,
+        `insert into tasks (project_id, title, created_by, status, number)
+         values ($1, 't', $2, $3, 1)`,
         [projectId, userId, 'almost_done'],
       ),
     );

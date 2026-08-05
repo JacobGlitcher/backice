@@ -1,4 +1,4 @@
-import { pool } from '../../db/pool.js';
+import { db } from '../../db/pool.js';
 import type { Queryable } from '../../db/transaction.js';
 import type {
   Workspace,
@@ -28,7 +28,7 @@ function toWorkspace(row: WorkspaceRow): Workspace {
   };
 }
 
-export async function findById(id: string, client: Queryable = pool): Promise<Workspace | null> {
+export async function findById(id: string, client: Queryable = db): Promise<Workspace | null> {
   const { rows } = await client.query<WorkspaceRow>(
     `select id, slug, name, owner_id, created_at, updated_at
        from workspaces
@@ -52,7 +52,7 @@ export async function findById(id: string, client: Queryable = pool): Promise<Wo
 export async function findMembership(
   workspaceId: string,
   userId: string,
-  client: Queryable = pool,
+  client: Queryable = db,
 ): Promise<WorkspaceMembership | null> {
   const { rows } = await client.query<{
     workspace_id: string;

@@ -1,4 +1,4 @@
-import { pool } from '../../db/pool.js';
+import { db } from '../../db/pool.js';
 import type { Queryable } from '../../db/transaction.js';
 import type { CreateProjectInput, ListProjectsQuery, ProjectSort } from './projects.schemas.js';
 import type { Project, ProjectRow } from './projects.types.js';
@@ -74,7 +74,7 @@ function buildWhere(filters: ListFilters): { where: string; params: unknown[] } 
 
 export async function findAll(
   filters: ListFilters & Pick<ListProjectsQuery, 'page' | 'limit' | 'sort'>,
-  client: Queryable = pool,
+  client: Queryable = db,
 ): Promise<Project[]> {
   const { where, params } = buildWhere(filters);
 
@@ -100,7 +100,7 @@ export async function findAll(
  * and there is no way to get it from the page query itself. It costs a full scan of the matching
  * rows — fine at this size, and the reason keyset pagination exists when it stops being fine.
  */
-export async function count(filters: ListFilters, client: Queryable = pool): Promise<number> {
+export async function count(filters: ListFilters, client: Queryable = db): Promise<number> {
   const { where, params } = buildWhere(filters);
 
   const { rows } = await client.query<{ count: number }>(
@@ -111,7 +111,7 @@ export async function count(filters: ListFilters, client: Queryable = pool): Pro
   return rows[0]?.count ?? 0;
 }
 
-export async function findById(id: string, client: Queryable = pool): Promise<Project | null> {
+export async function findById(id: string, client: Queryable = db): Promise<Project | null> {
   const { rows } = await client.query<ProjectRow>(`select ${COLUMNS} from projects where id = $1`, [
     id,
   ]);
@@ -122,7 +122,7 @@ export async function findById(id: string, client: Queryable = pool): Promise<Pr
 
 export async function insert(
   input: CreateProjectInput & { workspaceId: string },
-  client: Queryable = pool,
+  client: Queryable = db,
 ): Promise<Project> {
   // `returning` rather than a follow-up select: one round trip, and the row is guaranteed to be the
   // one just written — a separate select could read a version someone else has already changed.
@@ -150,7 +150,7 @@ interface UpdateFields {
 export async function update(
   id: string,
   fields: UpdateFields,
-  client: Queryable = pool,
+  client: Queryable = db,
 ): Promise<Project | null> {
   const assignments: string[] = [];
   const params: unknown[] = [];
@@ -198,7 +198,7 @@ export async function update(
 }
 
 /** Returns whether a row was actually deleted, so the service can answer 404 rather than 204. */
-export async function deleteById(id: string, client: Queryable = pool): Promise<boolean> {
+export async function deleteById(id: string, client: Queryable = db): Promise<boolean> {
   const result = await client.query('delete from projects where id = $1', [id]);
   return (result.rowCount ?? 0) > 0;
 }

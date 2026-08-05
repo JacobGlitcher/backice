@@ -1,4 +1,4 @@
-import { pool } from '../../db/pool.js';
+import { db } from '../../db/pool.js';
 import type { Queryable } from '../../db/transaction.js';
 import type {
   User,
@@ -21,7 +21,7 @@ function toUser(row: UserRow): User {
   };
 }
 
-export async function findById(id: string, client: Queryable = pool): Promise<User | null> {
+export async function findById(id: string, client: Queryable = db): Promise<User | null> {
   const { rows } = await client.query<UserRow>(`select ${COLUMNS} from users where id = $1`, [id]);
 
   const row = rows[0];
@@ -34,7 +34,7 @@ export async function findById(id: string, client: Queryable = pool): Promise<Us
  */
 export async function findByEmailWithPasswordHash(
   email: string,
-  client: Queryable = pool,
+  client: Queryable = db,
 ): Promise<UserWithPasswordHash | null> {
   // `email` is citext, so this comparison is case-insensitive in the database — no `lower()` on
   // either side, which would also have disabled the unique index.
@@ -49,7 +49,7 @@ export async function findByEmailWithPasswordHash(
 
 export async function insert(
   input: { email: string; name: string; passwordHash: string },
-  client: Queryable = pool,
+  client: Queryable = db,
 ): Promise<User> {
   const { rows } = await client.query<UserRow>(
     `insert into users (email, name, password_hash)

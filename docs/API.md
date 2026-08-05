@@ -115,7 +115,8 @@ pagination.)
 
 ## Endpoints
 
-> Implemented: health, auth, and projects. Add each new endpoint here as it is built — request
+> Implemented: health, auth, projects, tasks and comments. Add each new endpoint here as it is
+> built — request
 > schema, response, status codes, auth requirement — in the same change that adds the code.
 
 ### Auth
@@ -274,6 +275,80 @@ including `key`) · 404 `NOT_FOUND`
 **204** no body. Cascades to the project's tasks and their comments (ADR-008).
 
 **Errors:** 400 `VALIDATION_ERROR` · 404 `NOT_FOUND`
+
+### Tasks 🔒
+
+Same authorization rules as projects — membership of the owning workspace, reached by
+task → project → workspace → membership. Reads accept any role; writes (including **posting a
+comment**) need `owner`, `admin` or `member`.
+
+```json
+{
+  "id": "0f0e…",
+  "projectId": "7a1b…",
+  "number": 14,
+  "reference": "API-14",
+  "title": "Add refresh token rotation",
+  "description": null,
+  "status": "in_progress",
+  "priority": "urgent",
+  "assigneeId": "3c2d…",
+  "createdBy": "9e8f…",
+  "dueAt": null,
+  "createdAt": "2026-08-05T10:00:00.000Z",
+  "updatedAt": "2026-08-05T10:00:00.000Z",
+  "commentCount": 2
+}
+```
+
+`number` is allocated per project under a row lock and is **not** settable by a client (ADR-010);
+`reference` is `key-number`, precomputed so no client has to know the format. `commentCount` appears
+only on the list endpoint.
+
+`status`: `todo` · `in_progress` · `blocked` · `done`. `priority`: `low` · `medium` · `high` ·
+`urgent`. Both are enforced by check constraints, not only by Zod.
+
+#### `GET /api/v1/projects/:projectId/tasks`
+
+| Param | Type | Default |
+| --- | --- | --- |
+| `page` / `limit` | int, limit capped at 100 | 1 / 20 |
+| `sort` | `createdAt:desc` · `createdAt:asc` · `number:asc` · `number:desc` · `dueAt:asc` | `createdAt:desc` |
+| `status` | one of the four | — |
+| `assigneeId` | a uuid, `me`, or `none` (unassigned) | — |
+| `q` | string 1–100, matches `title` | — |
+
+**200** `{ data, pagination }`, each task carrying `commentCount`.
+`dueAt:asc` sorts nulls last — a task with no due date is not the most urgent thing in the list.
+
+#### `POST /api/v1/projects/:projectId/tasks`
+
+```json
+{ "title": "…", "description": null, "status": "todo", "priority": "high",
+  "assigneeId": "3c2d…", "dueAt": "2026-09-01T00:00:00.000Z" }
+```
+
+Only `title` is required. **201** + `Location: /api/v1/tasks/<id>`.
+
+**Errors:** 400 `VALIDATION_ERROR` — including an `assigneeId` who is not a member of the workspace,
+which is both an integrity rule and a way of refusing to confirm that a uuid exists · 403 · 404
+
+#### `GET` / `PATCH` / `DELETE /api/v1/tasks/:id`
+
+`PATCH` accepts `title`, `description`, `status`, `priority`, `assigneeId`, `dueAt`; at least one.
+`number`, `projectId` and `createdBy` are rejected — they are facts, not preferences.
+`DELETE` → **204**, cascading to the task's comments.
+
+#### `GET` / `POST /api/v1/tasks/:id/comments`
+
+```json
+{ "body": "1–5000 characters" }
+```
+
+**200** `{ data, pagination }` oldest-first — the order a thread reads. Each comment carries
+`authorName`, joined rather than fetched per row. **201** on create.
+
+**Errors:** 400 · 403 (a `viewer` may read a thread but not post) · 404
 
 ### Health
 

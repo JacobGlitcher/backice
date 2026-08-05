@@ -1,4 +1,4 @@
-import { pool } from '../../db/pool.js';
+import { db } from '../../db/pool.js';
 import type { Queryable } from '../../db/transaction.js';
 
 /**
@@ -30,7 +30,7 @@ function toStoredRefreshToken(row: RefreshTokenRow): StoredRefreshToken {
 
 export async function insert(
   input: { userId: string; tokenHash: string; expiresAt: Date },
-  client: Queryable = pool,
+  client: Queryable = db,
 ): Promise<StoredRefreshToken> {
   const { rows } = await client.query<RefreshTokenRow>(
     `insert into refresh_tokens (user_id, token_hash, expires_at)
@@ -53,7 +53,7 @@ export async function insert(
  */
 export async function findByHash(
   tokenHash: string,
-  client: Queryable = pool,
+  client: Queryable = db,
 ): Promise<StoredRefreshToken | null> {
   const { rows } = await client.query<RefreshTokenRow>(
     `select id, user_id, expires_at, revoked_at from refresh_tokens where token_hash = $1`,
@@ -65,7 +65,7 @@ export async function findByHash(
 }
 
 /** Idempotent: `revoked_at is null` means revoking twice keeps the first timestamp. */
-export async function revokeById(id: string, client: Queryable = pool): Promise<void> {
+export async function revokeById(id: string, client: Queryable = db): Promise<void> {
   await client.query(
     `update refresh_tokens set revoked_at = now() where id = $1 and revoked_at is null`,
     [id],
@@ -73,7 +73,7 @@ export async function revokeById(id: string, client: Queryable = pool): Promise<
 }
 
 /** The panic button — used when a revoked token is presented again. */
-export async function revokeAllForUser(userId: string, client: Queryable = pool): Promise<number> {
+export async function revokeAllForUser(userId: string, client: Queryable = db): Promise<number> {
   const result = await client.query(
     `update refresh_tokens set revoked_at = now() where user_id = $1 and revoked_at is null`,
     [userId],

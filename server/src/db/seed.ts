@@ -1,7 +1,6 @@
 import argon2 from 'argon2';
-import type { PoolClient } from 'pg';
 import { pool } from './pool.js';
-import { withTransaction } from './transaction.js';
+import { withTransaction, type Queryable } from './transaction.js';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 
@@ -184,7 +183,7 @@ function firstRow<T>(rows: T[], what: string): T {
  * form is the one that composes with `returning`.
  */
 async function upsertUser(
-  client: PoolClient,
+  client: Queryable,
   user: { email: string; name: string },
   passwordHash: string,
 ): Promise<string> {
@@ -199,7 +198,7 @@ async function upsertUser(
 }
 
 async function upsertWorkspace(
-  client: PoolClient,
+  client: Queryable,
   workspace: { slug: string; name: string; ownerId: string },
 ): Promise<string> {
   const { rows } = await client.query<{ id: string }>(
@@ -213,7 +212,7 @@ async function upsertWorkspace(
 }
 
 async function upsertProject(
-  client: PoolClient,
+  client: Queryable,
   project: { workspaceId: string; key: string; name: string; description: string | null },
 ): Promise<string> {
   const { rows } = await client.query<{ id: string }>(
@@ -268,19 +267,27 @@ async function seed(): Promise<void> {
       projectIds.set(project.key, await upsertProject(client, { workspaceId, ...project }));
     }
 
+    // Per-project counters, mirroring what the API allocates under a row lock at runtime. The seed
+    // can get away with counting in JavaScript because it is the only writer.
+    const nextNumber = new Map<ProjectKey, number>();
+
     for (const task of TASKS) {
+      const number = (nextNumber.get(task.project) ?? 0) + 1;
+      nextNumber.set(task.project, number);
+
       await client.query(
         // make_interval keeps the offsets parameterized. Building "now() - interval '9 days'" by
         // string concatenation would work here and still be wrong — the habit is the point.
         // make_interval(days => null) is null, and now() + null is null, so an undated task needs
         // no special case.
         `insert into tasks
-           (id, project_id, title, status, priority, assignee_id, created_at, due_at, created_by)
+           (id, project_id, title, status, priority, assignee_id, created_at, due_at, created_by,
+            number)
          values
            ($1, $2, $3, $4, $5, $6,
             now() - make_interval(days => $7::int),
             now() + make_interval(days => $8::int),
-            $9)
+            $9, $10)
          on conflict (id) do nothing`,
         [
           task.id,
@@ -292,6 +299,7 @@ async function seed(): Promise<void> {
           task.createdDaysAgo,
           task.dueInDays,
           ownerId,
+          number,
         ],
       );
     }

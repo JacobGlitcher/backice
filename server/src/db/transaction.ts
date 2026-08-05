@@ -1,31 +1,38 @@
-import type { Pool, PoolClient } from 'pg';
-import { pool } from './pool.js';
+import type { QueryResult, QueryResultRow } from 'pg';
+import { db, instrument, pool } from './pool.js';
 
 /**
- * Anything a query can run on. Repositories accept this rather than importing the pool directly,
- * so the same function works standalone *or* inside a transaction:
+ * Anything a query can run on.
  *
- *   await tasksRepo.insert(task);              // its own connection, auto-committed
- *   await withTransaction((tx) => tasksRepo.insert(task, tx));   // part of a larger unit
+ * Structural rather than `Pool | PoolClient`: a plain object with a `query` method satisfies it, so
+ * the timed wrapper in `pool.ts` can stand in anywhere a repository expects a connection. That is
+ * what lets every statement be measured without a single repository knowing about it.
  */
-export type Queryable = Pool | PoolClient;
+export interface Queryable {
+  query<R extends QueryResultRow = QueryResultRow>(
+    text: string,
+    values?: unknown[],
+  ): Promise<QueryResult<R>>;
+}
 
 /**
  * LEARNING: a transaction is a *connection-scoped* thing, not a database-scoped one. `begin` and
  * `commit` are ordinary statements sent down one connection, so every query that is meant to be
- * part of the transaction must run on that same client. This is why the callback receives a
- * client — using the pool inside would silently grab a *different* connection, and that work would
- * commit independently and survive the rollback.
+ * part of the transaction must run on that same client. This is why the callback receives one —
+ * using the pool inside would silently grab a *different* connection, and that work would commit
+ * independently and survive the rollback.
  *
  * The transaction is opened in the service layer, which is the layer that knows what "one unit of
  * work" means. Repositories never decide it.
  */
-export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+export async function withTransaction<T>(fn: (tx: Queryable) => Promise<T>): Promise<T> {
   const client = await pool.connect();
 
   try {
     await client.query('begin');
-    const result = await fn(client);
+    // The callback gets a timed view of the same client, so statements inside a transaction are
+    // measured exactly like statements outside one.
+    const result = await fn(instrument(client));
     await client.query('commit');
     return result;
   } catch (err) {
@@ -44,3 +51,5 @@ export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>)
     client.release();
   }
 }
+
+export { db };

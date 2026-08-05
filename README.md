@@ -20,7 +20,10 @@ config, structured logging, a migration runner and health endpoints; seven migra
 full tracker schema with deliberate foreign key delete rules ([ADR-008](./docs/DECISIONS.md)); a
 `projects` module through all three layers with pagination, filtering and sorting; and argon2id auth
 with an access/refresh token split, rotation, reuse detection and membership-based authorization
-([ADR-009](./docs/DECISIONS.md)). Next: Milestone 4 (testing) in `docs/ROADMAP.md`.
+([ADR-009](./docs/DECISIONS.md)); tasks and comments, with per-project numbering allocated under a
+row lock ([ADR-010](./docs/DECISIONS.md)) and comment counts via one join instead of an N+1. 130
+tests, shuffled. **Phase 1 is done** — Phase 2 (Testcontainers, Prisma, Redis, WebSockets) is
+deliberately not started.
 
 **Domain: a task / project tracker** — users · workspaces · memberships · projects · tasks ·
 comments. Permission lives on the *membership* row, so "may this user edit this task?" is a join,

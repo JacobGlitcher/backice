@@ -20,6 +20,7 @@ export default defineConfig({
           environment: 'node',
           include: ['src/**/*.test.ts'],
           exclude: INTEGRATION,
+          setupFiles: ['./test/setup-unit.ts'],
           // Shuffled deliberately. "Passes in any order" is a property worth enforcing rather than
           // hoping for: a test that only passes because an earlier one left state behind is a test
           // that will fail on someone else's machine, or the day a file is renamed.

@@ -155,14 +155,38 @@ Read `docs/SECURITY.md`.
 
 ---
 
-## Milestone 5 — Depth (pick by need, in any order)
+## Milestone 5 — Depth ✅ complete (2026-08-05) — picked by need
 
-- **Transactions** — a multi-table write that must be atomic. Deliberately break it halfway and
-  watch the rollback. Learn what a race condition looks like and fix it with `SELECT … FOR UPDATE`.
-- **N+1** — build one, see it in the logs, fix it with a join or a batched `WHERE id = ANY($1)`.
-- **File uploads** — multipart, size/type limits, storage off the request path.
-- **Background work** — something slow moved out of the request cycle.
-- **Observability** — request ids threaded through logs; a slow-query log.
+- ✅ **Transactions** — task numbering. `insertWithNextNumber` takes the project row lock, then
+  allocates; `tasks.concurrency.db.test.ts` runs ten concurrent creations and asserts `1..10` with no
+  duplicates, then breaks a transaction halfway and asserts the number was released. Deleting the
+  `for update` line makes that test fail — verified. ADR-010.
+- ✅ **N+1** — comment counts on the task list. `findAllNaive` is kept alongside the real
+  implementation so the two can be run against each other: same answers, 1 query versus 1 + N,
+  counted by spying on `db.query`. The join is a LEFT JOIN against a grouped subquery, because an
+  inner join silently drops every task with no comments.
+- ✅ **Observability** — a slow-query log. `db/pool.ts` exports `instrument()`, and `Queryable` is
+  structural, so swapping the repositories' default from `pool` to `db` timed every query in the
+  codebase without changing a single repository. Parameters are deliberately never logged.
+- ⏭️ **File uploads** — skipped. Multipart needs a library (`multer` or `busboy`) that is not in
+  `CLAUDE.md` §3, and pulling one in for an exercise is exactly what that rule exists to prevent.
+- ⏭️ **Background work** — skipped. Doing it honestly needs a queue, which means Redis, which is
+  Phase 2. Faking it with `setTimeout` would teach the wrong lesson.
+
+**The index drill, settled.** `(project_id, status)` was deliberately left out of migration `0005`
+and added in `0008`. With 20k rows, `explain analyze` on a status-filtered task list:
+
+```
+without it:  Index Scan using idx_tasks_project_id_created_at
+               Index Cond: (project_id = $0)
+               Filter: (status = 'todo')
+               Rows Removed by Filter: 60          ← read and thrown away
+with it:     Index Scan using idx_tasks_project_id_status
+               Index Cond: ((project_id = $0) AND (status = 'todo'))
+```
+
+`Rows Removed by Filter` is the number to watch. It is small here; on a real table it is the whole
+difference.
 
 ---
 

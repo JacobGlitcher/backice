@@ -21,15 +21,18 @@ Two consequences that override normal defaults:
 
 ## 2. Current state of the repo
 
-> **Milestones 0–3 are complete.** Skeleton, schema, one resource end to end, and auth.
+> **Milestones 0–5 are complete — all of Phase 1.** Skeleton, schema, HTTP layer, auth, testing
+> and depth. The next thing on the roadmap is Phase 2, which is **gated**: do not start it until the
+> owner says they have studied the codebase.
 >
 > - `docker-compose.yml` — Postgres 16, **published on host port 5433** (see ADR-007), with an init
 >   script creating `app_test` alongside `app`.
 > - `server/` — Express 5 app, `app.ts`/`index.ts` split, Zod-validated env, Pino, the `pg` pool,
 >   the error/not-found/validate middleware, a migration runner, and `GET /health` + `GET /health/db`.
-> - Schema — migrations `0001`–`0007`: citext; `users`; `workspaces` + `workspace_members`;
->   `projects`; `tasks`; `comments`; `refresh_tokens`. Delete rules and the composite membership key:
->   ADR-008. `updated_at` is maintained by the shared `set_updated_at()` trigger defined in `0002`.
+> - Schema — migrations `0001`–`0008`: citext; `users`; `workspaces` + `workspace_members`;
+>   `projects`; `tasks`; `comments`; `refresh_tokens`; `tasks.number` + the `(project_id, status)`
+>   index. Delete rules and the composite membership key: ADR-008. `updated_at` is maintained by the
+>   shared `set_updated_at()` trigger defined in `0002`.
 > - `modules/projects/` — **the reference module.** Five endpoints through routes → services →
 >   repositories, with pagination, filtering, sorting, a 409 translated from the unique index, and
 >   membership checks on every route. Copy its shape when adding a resource.
@@ -37,13 +40,18 @@ Two consequences that override normal defaults:
 >   Argon2id; access JWT in the body, opaque refresh token as an httpOnly cookie hashed in the DB.
 > - `modules/users/`, `modules/workspaces/` — repository + service. Neither has routes yet: workspace
 >   CRUD is the obvious next module now that an owner exists.
+> - `modules/tasks/` — tasks and comments. Per-project numbers allocated under `select … for update`
+>   inside a transaction (ADR-010); `commentCount` via one LEFT JOIN, with `findAllNaive` kept beside
+>   it so the N+1 can be measured rather than described.
 > - `middleware/authenticate.ts` (pins HS256, emits `TOKEN_EXPIRED`), `middleware/authorize.ts`
 >   (platform roles; implemented and unit-tested but **not mounted** — no admin route exists yet).
 > - `shared/http.ts` (pagination envelope), `shared/types.ts` (`req.user` + `requireUser`),
 >   `shared/duration.ts`, `db/pg-errors.ts` (SQLSTATE helpers), `db/transaction.ts`.
+> - `Queryable` is **structural**, not `Pool | PoolClient`. `db/pool.ts` exports `db` — the pool with
+>   slow-query timing — and repositories default to it. Never log query parameters.
 > - `test/factories.ts` — `registerUser()`, `authHeaderFor()`, `createWorkspace()`, `addMember()`.
 > - `web/` — health, sign-in, and a projects panel. Access token in memory, never localStorage.
-> - Tests: 95 passing across 7 files.
+> - Tests: 130 passing across 10 files. Both projects run with `sequence.shuffle`.
 >
 > **Authorization is a service-layer database read**, never middleware: 404 for a non-member (a 403
 > would confirm the id exists), 403 for a member whose role is too low. See ADR-009. Every service

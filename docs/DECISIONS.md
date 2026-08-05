@@ -232,3 +232,35 @@ middleware: it cannot work — the check needs the project row to know *which* w
 an ownership check present on the read route and missing on delete — is an IDOR, the most common
 real-world API vulnerability. `projects.routes.test.ts` asserts all five routes for a non-member, a
 viewer and an anonymous caller; a new route without a check should fail those.
+
+---
+
+## ADR-010 — Per-project task numbers, allocated under a row lock
+**Date:** 2026-08-05 · **Status:** Accepted
+
+**Context** — Tasks need a short human handle ("API-14"). A uuid is unreadable and a global counter
+leaks how much work exists across every workspace. That means a number scoped to a project, which
+means computing `max(number) + 1` — the textbook lost update.
+
+**Decision** — `tasks.number integer not null`, with `unique (project_id, number)`. Allocation runs
+inside a transaction that first takes `select id from projects where id = $1 for update`.
+
+The lock is on the **project** row, not on tasks. There is no task row to lock for a task that does
+not exist yet, and `max()` over a set locks nothing — two transactions would both read 14 and both
+try to insert 15.
+
+`insertWithNextNumber` takes a non-optional `client`, so it cannot be called outside a transaction.
+
+**Alternatives** — A Postgres sequence per project: correct and fast, but sequences are schema
+objects, so this would mean `CREATE SEQUENCE` per project and cleanup on delete. `insert … select
+max+1` and retry on the unique violation: works, and turns a normal write into a retry loop under
+any contention. No number at all, using the uuid: no lock needed, and nobody can say a task's name
+out loud.
+
+**Consequences** — Task creation serialises per project. That is fine here — contention is per
+project and creation is not a hot path — and it would be the first thing to revisit at scale. Gaps
+appear when a transaction rolls back after allocating, which is correct: the number was never
+really taken, and `tasks.concurrency.db.test.ts` asserts it.
+
+The test suite proves the lock is doing the work: removing the `for update` line makes ten
+concurrent creations produce duplicate numbers, and the test fails.

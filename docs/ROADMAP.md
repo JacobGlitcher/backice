@@ -73,7 +73,7 @@ no children, and an `EXPLAIN ANALYZE` on a query before and after adding an inde
 
 ---
 
-## Milestone 2 — HTTP layer done properly
+## Milestone 2 — HTTP layer done properly ✅ complete (2026-08-05)
 
 **Teaches:** routing, middleware composition, validation at the edge, one error contract, status
 codes that mean something.
@@ -92,6 +92,15 @@ codes that mean something.
 
 **Done when:** every endpoint returns the documented error shape, a malformed body gives a 400 that
 says which field, and `docs/API.md` matches the code.
+
+> **Verified.** `modules/projects/` is the reference module — five endpoints through all three
+> layers, with `modules/workspaces/` providing the parent lookup. 52 tests green: 42 integration
+> against a real database (27 of them for projects) and 10 service unit tests with the repository
+> mocked. `validate` is now generic, so `req.query.page` is typed `number` at the handler with no
+> cast.
+>
+> The first four bullets above (`shared/errors.ts`, the error handler, `validate`, Helmet/CORS/Pino)
+> landed early, in Milestone 0.
 
 ---
 

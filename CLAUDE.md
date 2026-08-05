@@ -21,7 +21,8 @@ Two consequences that override normal defaults:
 
 ## 2. Current state of the repo
 
-> **Milestones 0 and 1 are complete.** The skeleton runs and the schema exists.
+> **Milestones 0, 1 and 2 are complete.** The skeleton runs, the schema exists, and one resource is
+> built end to end.
 >
 > - `docker-compose.yml` — Postgres 16, **published on host port 5433** (see ADR-007), with an init
 >   script creating `app_test` alongside `app`.
@@ -32,12 +33,19 @@ Two consequences that override normal defaults:
 >   `updated_at` is maintained by the shared `set_updated_at()` trigger defined in `0002`.
 > - `db/transaction.ts` — `withTransaction()` and the `Queryable` type repositories will accept.
 > - `db/seed.ts` — 3 users, 1 workspace, 3 memberships, 2 projects, 8 tasks, 3 comments. Idempotent.
+> - `modules/projects/` — **the reference module.** Five endpoints through routes → services →
+>   repositories, with pagination, filtering, sorting and a 409 translated from the unique index.
+>   Copy its shape when adding a resource.
+> - `modules/workspaces/` — repository + service only (`getWorkspaceOrThrow`). Full CRUD waits for
+>   auth, because creating a workspace needs an owner.
+> - `shared/http.ts` (pagination envelope), `db/pg-errors.ts` (SQLSTATE helpers). `validate` is
+>   generic — pass the types on the route method, not the handler annotation.
 > - `web/` — Vite + React, one page calling both health endpoints through a dev proxy.
-> - Tests: 15 passing — `health.routes.test.ts` (4) and `db/schema.db.test.ts` (11, constraints and
->   `on delete` behaviour).
+> - Tests: 52 passing — health (4), `db/schema.db.test.ts` (11), `projects.routes.test.ts` (27),
+>   `projects.service.test.ts` (10).
 >
-> **There are still no domain modules** — no repositories, no services, no CRUD routes, no auth.
-> Tables exist; nothing reads them yet. That is Milestone 2 onward.
+> **There is still no auth.** Every endpoint is public, `req.user` does not exist, and Argon2/JWT are
+> installed but unused outside the seed. That is Milestone 3.
 
 Do **not** assume a file exists beyond that list. Read before you edit. Keep this section honest:
 update it as each milestone lands.

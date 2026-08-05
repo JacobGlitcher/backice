@@ -79,6 +79,7 @@ Every response the API produces is one of exactly three shapes.
 | `FORBIDDEN` | 403 | authenticated but not permitted |
 | `NOT_FOUND` | 404 | resource does not exist |
 | `EMAIL_TAKEN` | 409 | registration with an existing email |
+| `PROJECT_KEY_TAKEN` | 409 | a project with that key already exists in the workspace |
 | `RATE_LIMITED` | 429 | too many requests |
 | `INTERNAL` | 500 | unexpected server error |
 
@@ -114,8 +115,11 @@ pagination.)
 
 ## Endpoints
 
-> Only the health endpoints exist so far. Add each new endpoint here as it is built — request
-> schema, response, status codes, auth requirement — in the same change that adds the code.
+> Implemented: health, and projects. Add each new endpoint here as it is built — request schema,
+> response, status codes, auth requirement — in the same change that adds the code.
+>
+> **Nothing is authenticated yet.** Every endpoint below is currently public; the 🔒 markers and the
+> 401/403 rows arrive with Milestone 3.
 
 ### Template for new entries
 
@@ -138,6 +142,93 @@ Creates a job posting owned by the authenticated user's company.
 
 **Notes:** `status` always starts as `draft`; publishing is a separate endpoint.
 ````
+
+### Projects
+
+A project belongs to exactly one workspace. The **collection** is nested under its workspace,
+because a project has no meaning without one; the **item** routes are flat, because a project id is
+globally unique and adding a redundant workspace segment would create a mismatch nobody validates.
+
+The `Project` resource:
+
+```json
+{
+  "id": "0f0e…",
+  "workspaceId": "7a1b…",
+  "key": "API",
+  "name": "Platform API",
+  "description": "The backend everyone depends on.",
+  "archivedAt": null,
+  "createdAt": "2026-08-05T10:00:00.000Z",
+  "updatedAt": "2026-08-05T10:00:00.000Z"
+}
+```
+
+`key` is 2–10 characters, uppercase letters and digits, starting with a letter, and **unique per
+workspace**. It appears in task references (`API-14`), so it is immutable after creation — there is
+no way to change it via `PATCH`.
+
+Archiving is a boolean on the way in and a timestamp on the way out: `PATCH { "archived": true }`
+sets `archivedAt`, `false` clears it. Archiving something already archived keeps the original
+timestamp.
+
+#### `GET /api/v1/workspaces/:workspaceId/projects`
+
+**Query**
+
+| Param | Type | Default |
+| --- | --- | --- |
+| `page` | int ≥ 1 | 1 |
+| `limit` | int 1–100 | 20 |
+| `sort` | `createdAt:desc` · `createdAt:asc` · `name:asc` · `name:desc` · `key:asc` | `createdAt:desc` |
+| `q` | string 1–100, matches `name` case-insensitively | — |
+| `archived` | `true` / `false` — the literal strings, not truthiness | — (both) |
+
+**200**
+```json
+{
+  "data": [ { "id": "0f0e…", "key": "API" } ],
+  "pagination": { "page": 1, "limit": 20, "total": 3, "totalPages": 1 }
+}
+```
+
+**Errors:** 400 `VALIDATION_ERROR` (bad uuid, `limit` over 100, `sort` outside the allowlist) ·
+404 `NOT_FOUND` (no such workspace — deliberately not an empty page, so a client can tell
+"this workspace has no projects" from "this workspace does not exist")
+
+#### `POST /api/v1/workspaces/:workspaceId/projects`
+
+**Body** — unknown fields are rejected, not ignored.
+```json
+{ "key": "API", "name": "Platform API", "description": "Optional, may be null." }
+```
+
+**201** the created project, plus `Location: /api/v1/projects/<id>`
+
+**Errors:** 400 `VALIDATION_ERROR` · 404 `NOT_FOUND` (workspace) ·
+409 `PROJECT_KEY_TAKEN` (that key already exists in this workspace)
+
+#### `GET /api/v1/projects/:id`
+
+**200** the project · **Errors:** 400 `VALIDATION_ERROR` (not a uuid) · 404 `NOT_FOUND`
+
+#### `PATCH /api/v1/projects/:id`
+
+**Body** — at least one field; an empty object is a 400.
+```json
+{ "name": "Renamed", "description": null, "archived": true }
+```
+
+`description: null` clears it; omitting the field leaves it alone.
+
+**200** the updated project · **Errors:** 400 `VALIDATION_ERROR` (empty body, unknown field,
+including `key`) · 404 `NOT_FOUND`
+
+#### `DELETE /api/v1/projects/:id`
+
+**204** no body. Cascades to the project's tasks and their comments (ADR-008).
+
+**Errors:** 400 `VALIDATION_ERROR` · 404 `NOT_FOUND`
 
 ### Health
 

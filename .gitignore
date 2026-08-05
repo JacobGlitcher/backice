@@ -1,0 +1,42 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+*.tsbuildinfo
+
+# environment — NEVER commit these; .env.example is the committed template
+.env
+.env.*
+!.env.example
+
+# logs
+*.log
+npm-debug.log*
+logs/
+
+# test / coverage output
+coverage/
+.vitest/
+*.lcov
+
+# local database dumps and scratch SQL
+*.dump
+*.sql.bak
+scratch/
+
+# editors
+.idea/
+.vscode/
+!.vscode/extensions.json
+*.swp
+
+# os
+.DS_Store
+Thumbs.db
+
+# vite
+web/dist/
+.vite/

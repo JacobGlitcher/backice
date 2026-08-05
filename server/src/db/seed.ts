@@ -237,7 +237,9 @@ async function seed(): Promise<void> {
   // accounts share a password. Hashing per user would triple the runtime for no benefit.
   const passwordHash = await argon2.hash(SEED_PASSWORD, { type: argon2.argon2id });
 
-  await withTransaction(async (client) => {
+  // The workspace id is returned so it can be logged: there is no endpoint that lists workspaces
+  // (that needs "whose workspaces?", which needs auth), so the UI asks you to paste it in.
+  const workspaceId = await withTransaction(async (client) => {
     const userIds = new Map<UserKey, string>();
     for (const user of USERS) {
       userIds.set(user.key, await upsertUser(client, user, passwordHash));
@@ -302,10 +304,13 @@ async function seed(): Promise<void> {
         [comment.id, comment.task, userIds.get(comment.author), comment.body],
       );
     }
+
+    return workspaceId;
   });
 
   logger.info(
     {
+      workspaceId,
       users: USERS.length,
       workspaces: 1,
       members: MEMBERSHIPS.length,

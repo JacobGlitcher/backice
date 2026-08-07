@@ -13,7 +13,11 @@
     "migrate:status": "tsx src/db/migrate.ts status",
     "seed": "tsx src/db/seed.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "predev": "docker compose -f ../docker-compose.yml up -d --wait --wait-timeout 60",
+    "pretest": "docker compose -f ../docker-compose.yml up -d --wait --wait-timeout 60",
+    "premigrate": "docker compose -f ../docker-compose.yml up -d --wait --wait-timeout 60",
+    "preseed": "docker compose -f ../docker-compose.yml up -d --wait --wait-timeout 60"
   },
   "type": "module",
   "private": "true",

@@ -46,11 +46,14 @@ Prerequisites: Node 24+, Docker, and optionally `psql` for poking at the databas
 cp .env.example .env          # then set JWT_SECRET to 32+ random characters:
                               #   node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
 
-docker compose up -d          # Postgres 16 on host port 5433 (creates `app` and `app_test`)
-
 cd server && npm install && npm run migrate && npm run seed && npm run dev    # API on :4000
 cd web    && npm install && npm run dev                                      # UI  on :5173
 ```
+
+**You do not need to start Postgres yourself.** `dev`, `test`, `migrate` and `seed` each have an npm
+`pre` hook that runs `docker compose up -d --wait` and blocks until the container reports healthy —
+about a second when it is already running. Docker itself has to be running; everything else is
+handled. `docker compose up -d` by hand still works if you prefer it.
 
 The seed creates the `acme` workspace with three members at different roles, two projects and eight
 tasks — enough to write a real join against. Fixture accounts are `ada@example.com`,

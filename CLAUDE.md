@@ -163,6 +163,9 @@ docker compose down -v            # reset, destroys data (and re-runs docker/ini
 docker compose exec postgres psql -U app -d app       # psql inside the container
 
 # backend (from server/)
+# dev, test, migrate and seed each have an npm `pre` hook that runs
+# `docker compose up -d --wait` first, so Postgres is started and healthy before
+# they run. ~1s when it is already up. Docker itself must be running.
 npm run dev                       # tsx watch, port 4000
 npm run typecheck                 # tsc --noEmit (covers src/ and test/)
 npm run lint

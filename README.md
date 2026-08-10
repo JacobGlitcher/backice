@@ -15,8 +15,8 @@ intentionally ugly.
 
 ## Status
 
-✅ **Milestones 0–3 complete.** Postgres in Docker; an Express 5 + TypeScript API with validated
-config, structured logging, a migration runner and health endpoints; seven migrations building the
+✅ **Milestones 0–5 complete.** Postgres in Docker; an Express 5 + TypeScript API with validated
+config, structured logging, a migration runner and health endpoints; eight migrations building the
 full tracker schema with deliberate foreign key delete rules ([ADR-008](./docs/DECISIONS.md)); a
 `projects` module through all three layers with pagination, filtering and sorting; and argon2id auth
 with an access/refresh token split, rotation, reuse detection and membership-based authorization
